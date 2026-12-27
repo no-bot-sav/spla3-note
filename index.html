@@ -29,7 +29,7 @@ label{display:block;margin:12px 0 4px;color:var(--sub);font-size:14px}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:10px 0}
 .chips button{white-space:nowrap;border-radius:99px;padding:4px 14px}
 .chips button[aria-pressed=true]{background:var(--ink2);border-color:var(--ink2)}
-#list{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));margin-top:10px}
+#list{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);max-width:900px;margin:10px auto 0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;cursor:pointer;overflow:hidden;text-align:left;display:block;width:100%}
 .card.xcard{cursor:default;padding:8px}#list{align-items:start}
 .card img{width:100%;height:auto;border-radius:8px;margin-bottom:4px}
@@ -64,6 +64,21 @@ details{margin:12px 0}summary{cursor:pointer;color:var(--sub)}
 #stage>*{margin:auto;max-width:100%;max-height:100%;object-fit:contain}
 #stage video{width:100%;height:100%}
 #stage.actual>img{max-width:none;max-height:none;cursor:zoom-out}#stage>img{cursor:zoom-in}
+.xcard,.card.xcard{background:#f3faf2;color:#1f2a21;border-color:#cfe3cc;padding:14px 18px;cursor:default}.xcard.done{opacity:.6}
+.xcard a{color:#1d46c9}.xcard .meta{color:#5d6b5f}
+.xhead{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.xhead input{width:18px;height:18px;margin:0}
+.xtext{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
+.xcard .strip button{width:160px;height:90px;border-radius:10px;background:#000;border-color:#9bb598}
+.xcard .strip button.video span,.xcard .strip button.photo span{color:#fff}
+.strip button.video span{inset:0;margin:auto;width:40px;height:40px;border-radius:99px;display:grid;place-items:center;font-size:18px}
+.quote{border:1px solid #bcd3b8;border-radius:10px;padding:8px 12px;margin:8px 0}.memo{border-left:3px solid #8fbf87;padding-left:10px;margin:8px 0}
+.xcard button,.xcard select{background:#fff;color:#1f2a21;border-color:#bcd3b8;font-size:13px;padding:3px 10px;width:auto}
+.xcard .tag{border:1px solid #8fbf87;background:#e4f3e1;border-radius:8px;padding:2px 10px;font-size:13px;color:#2d5a2a}
+.xcard .tags{margin:8px 0}.xcard .actions{border-top:1px solid #d8e8d5;padding-top:8px}
+.xcard .actions button{background:none;border:0;padding:4px 8px}
+.xcard .body p{margin:2px 0}
+#bulk{position:sticky;top:0;z-index:2;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-bottom:8px}#bulk select{width:auto}
+#stage iframe{width:min(550px,100%);height:100%;max-height:none}
 [hidden]{display:none!important}
 footer{text-align:center;color:var(--sub);font-size:12px;padding:30px 16px}
 </style>
@@ -77,9 +92,10 @@ footer{text-align:center;color:var(--sub);font-size:12px;padding:30px 16px}
   <input id="q" type="search" placeholder="キーワード検索（ブキ名・ステージ名・タグ）" aria-label="検索">
   <div class="chips" id="cats"></div>
   <div id="notice"></div>
+  <div id="bulk" class="row" hidden></div>
   <div id="list"></div>
 </main>
-<footer>個人が運営する非公式の攻略まとめです。任天堂株式会社とは関係ありません。<br>記載内容はアップデートで変わることがあります。出典を確認してください。<br>表示の版: 9</footer>
+<footer>個人が運営する非公式の攻略まとめです。任天堂株式会社とは関係ありません。<br>記載内容はアップデートで変わることがあります。出典を確認してください。<br>表示の版: 10</footer>
 <div id="fabs"><button id="xFab" hidden>📋 Xを貼る</button><button id="fab" class="primary" hidden>＋ 追加</button></div>
 
 <dialog id="view"></dialog>
@@ -175,7 +191,9 @@ const clean = p => ({
   links: arr(p.links).map(safeUrl).filter(Boolean),
   ...(arr(p.quotes).length && {quotes: arr(p.quotes).map(safeUrl).filter(Boolean)}),
   images: arr(p.images).filter(i => i && safeImg(i.path)).map(i => ({path: i.path, credit: str(i.credit), sourceUrl: safeUrl(i.sourceUrl)})),
-  ...(Array.isArray(p.media) && {media: p.media.filter(m => m && twimg(m.url)).map(m => ({type: m.type === 'video' ? 'video' : 'photo', url: m.url, ...(twimg(m.poster) && {poster: m.poster})}))}),
+  ...(Array.isArray(p.media) && {media: p.media.filter(m => m && (twimg(m.url) || (m.type === 'video' && twimg(m.poster)))).map(m => ({type: m.type === 'video' ? 'video' : 'photo', url: twimg(m.url) ? m.url : '', ...(twimg(m.poster) && {poster: m.poster}), ...(m.q && {q: true})}))}),
+  ...(p.x && {x: {text: str(p.x.text), quote: str(p.x.quote)}}),
+  ...([1, 2, 3].includes(p.star) && {star: p.star}), ...(p.done && {done: true}),
   updatedAt: str(p.updatedAt), ...(p.hold && {hold: true})
 });
 
@@ -240,6 +258,8 @@ async function publish() {
     for (const id in sent) if (JSON.stringify(pending[id]) === JSON.stringify(sent[id])) delete pending[id];
     store.set('pending', pending); Object.assign(localPreview, previews);
     toast('保存しました。公開ページへの反映は数分かかることがあります');
+    busy = false; render();
+    return publish();
   } catch (e) { toast('保存できませんでした：' + e.message + '（下書きは残っています）', 7000); }
   busy = false; render();
 }
@@ -370,22 +390,28 @@ function xUrls(p) {
 }
 const xEmbeds = (p, urls) => urls.flatMap(u => [p.quotes?.includes(u) ? el('div', {className: 'meta', textContent: '↪ 引用されているポスト'}) : null, renderLink(u)]).filter(Boolean);
 // Xの画像・動画の小さな一覧。押すとツール内で拡大する
-const mediaStrip = p => !p.media?.length ? null : el('div', {className: 'strip'}, ...p.media.map((m, i) => {
+const mediaStrip = (p, list = p.media || []) => !list.length ? null : el('div', {className: 'strip'}, ...list.map((m, i) => {
   const thumb = m.type === 'video' ? m.poster : m.url.replace(/name=\w+/, 'name=small');
-  const b = el('button', {type: 'button', ariaLabel: m.type === 'video' ? '動画を拡大再生' : '画像を拡大'},
+  const b = el('button', {type: 'button', className: m.type, ariaLabel: m.type === 'video' ? '動画を拡大再生' : '画像を拡大'},
     thumb ? el('img', {src: thumb, alt: '', loading: 'lazy'}) : null, el('span', {textContent: m.type === 'video' ? '▶' : '🔍'}));
-  b.onclick = () => openZoom(p.media, i);
+  const url = m.q ? p.quotes?.[0] : xUrls(p)[0];
+  b.onclick = () => openZoom(list, i, url && xId(url));
   return b;
 }));
-let zoomList = [], zoomAt = 0;
+let zoomList = [], zoomAt = 0, zoomTweet = '';
 function showZoom() {
   const m = zoomList[zoomAt], stage = $('#stage');
   stage.classList.remove('actual');
+  // 動画を直接再生できない場合は、X公式の埋め込みをこの画面に出して再生する
+  const embed = () => stage.replaceChildren(el('iframe', {src: `https://platform.twitter.com/embed/Tweet.html?id=${zoomTweet}&theme=dark&dnt=true`, allow: 'autoplay; fullscreen; encrypted-media', allowFullscreen: true, title: 'Xのポスト'}));
   if (m.type === 'video') {
-    const v = el('video', {src: m.url, controls: true, autoplay: true, playsInline: true, loop: false});
-    if (m.poster) v.poster = m.poster;
-    v.onerror = () => toast('この動画はここで再生できません。元のポストをXで開いてください', 6000);
-    stage.replaceChildren(v);
+    if (!m.url) embed();
+    else {
+      const v = el('video', {src: m.url, controls: true, autoplay: true, playsInline: true});
+      if (m.poster) v.poster = m.poster;
+      v.onerror = () => { if (v.isConnected && zoomTweet) embed(); };
+      stage.replaceChildren(v);
+    }
   } else {
     const img = el('img', {src: m.url, alt: '拡大画像'});
     img.onclick = () => stage.classList.toggle('actual');   // 押すたびに全体表示と原寸を切り替え
@@ -394,18 +420,81 @@ function showZoom() {
   $('#zPos').textContent = zoomList.length > 1 ? `${zoomAt + 1} / ${zoomList.length}` : '';
   $('#zPrev').hidden = $('#zNext').hidden = zoomList.length < 2;
 }
-function openZoom(list, i) { zoomList = list; zoomAt = i; showZoom(); $('#zoom').showModal(); }
+function openZoom(list, i, tweet) { zoomTweet = tweet || ''; zoomList = list; zoomAt = i; showZoom(); $('#zoom').showModal(); }
 const moveZoom = d => { zoomAt = (zoomAt + d + zoomList.length) % zoomList.length; showZoom(); };
 const pictures = p => p.images.map(i => el('img', {src: imgSrc(i.path), alt: i.credit || p.title, loading: 'lazy'}));
+const selected = new Set();
+function change(ids, fn) {   // 並び順を変えないよう、更新日時はそのまま
+  const posts = new Map(allPosts().map(p => [p.id, p]));
+  for (const id of ids) {
+    const p = posts.get(id);
+    if (!p) continue;
+    const next = fn({...p, tags: [...p.tags]});
+    pending[id] = next ? clean(next) : {deleted: true};
+  }
+  if (!store.set('pending', pending)) toast('端末の保存容量を超えました', 6000);
+  render(); publish();
+}
+function tagSelect(ids, label) {
+  const known = [...new Set([...CATS, ...allPosts().flatMap(p => p.tags)])];
+  const sel = el('select', {className: 'tagsel', ariaLabel: label}, el('option', {value: '', textContent: label}),
+    ...known.map(t => el('option', {value: t, textContent: t})), el('option', {value: '\n', textContent: '新しいタグを入力…'}));
+  sel.onchange = () => {
+    const t = (sel.value === '\n' ? prompt('新しいタグ') || '' : sel.value).trim().replace(/^#/, ''); sel.value = '';
+    if (t) change(ids, p => ({...p, tags: [...new Set([...p.tags, t])]}));
+  };
+  return sel;
+}
+const act = (text, fn, cls = '') => { const b = el('button', {type: 'button', textContent: text, className: cls}); b.onclick = fn; return b; };
+const tweetDate = id => new Date(Number(BigInt(id) >> 22n) + 1288834974657).toLocaleDateString('ja-JP');
+const handle = u => { const n = new URL(u).pathname.split('/')[1]; return n && n !== 'i' ? '@' + n : 'Xのポスト'; };
+const textBlock = t => el('div', {className: 'xtext'}, ...inline(t));
+function makeXCard(p, urls) {
+  const main = urls[0], quote = p.quotes?.[0], media = p.media || [];
+  const rich = !!(p.x?.text || media.length);   // 本文も画像もまだ無いポストは埋め込みで表示
+  const check = el('input', {type: 'checkbox', checked: selected.has(p.id), ariaLabel: '選択'});
+  check.onchange = () => { check.checked ? selected.add(p.id) : selected.delete(p.id); renderBulk(); };
+  const embedBox = el('div');
+  const embeds = () => xEmbeds(p, urls);
+  const play = act('▶ ここで再生(埋め込み)', () => {
+    if (embedBox.firstChild) embedBox.replaceChildren(); else embedBox.append(...embeds());
+  });
+  if (!rich) embedBox.append(...embeds());
+  return el('article', {className: 'card xcard' + (p.done ? ' done' : '')},
+    el('div', {className: 'xhead'}, cfg.edit ? check : null, el('strong', {textContent: handle(main)}), el('span', {className: 'meta', textContent: tweetDate(xId(main))}),
+      link(main, '🔗 元の投稿を開く'), p.star ? el('span', {textContent: '★'.repeat(p.star)}) : null, pending[p.id] ? el('span', {className: 'badge draft', textContent: '未公開'}) : null),
+    /^(@|X(の|：| の))/.test(p.title) || p.title === '(無題)' ? null : el('h2', {textContent: p.title}),   // 自分で付けた見出しは表示
+    p.x?.text ? textBlock(p.x.text) : null,
+    mediaStrip(p, media.filter(m => !m.q)),
+    rich && quote ? el('div', {className: 'quote'}, el('div', {}, el('strong', {textContent: handle(quote)}), ' ', link(quote, '🔗 引用元を開く')),
+      p.x?.quote ? textBlock(p.x.quote) : null, mediaStrip(p, media.filter(m => m.q))) : null,
+    p.body.trim() ? el('div', {className: 'memo'}, renderBody(p.body)) : null,
+    ...pictures(p),
+    el('div', {className: 'row tags'}, ...p.tags.filter(t => t !== 'Xポスト').map(t => cfg.edit
+      ? act(t + ' ×', () => change([p.id], q => ({...q, tags: q.tags.filter(x => x !== t)})), 'tag')
+      : el('span', {className: 'tag', textContent: t})), cfg.edit ? tagSelect([p.id], '＋タグを付ける') : null),
+    el('div', {className: 'row actions'}, ...(cfg.edit ? [
+      act(p.star ? '★ 重要度 ' + p.star : '☆ 重要度を変える', () => change([p.id], q => ({...q, star: ((q.star || 0) + 1) % 4}))),
+      act(p.done ? '✓ 確認済み' : '✓ 確認済みにする', () => change([p.id], q => ({...q, done: !q.done}))),
+      act('✎ 追記・編集', () => openEdit(p))] : []),
+      rich ? play : null,
+      cfg.edit ? act('削除', () => { if (confirm('このポストを削除しますか？')) { selected.delete(p.id); change([p.id], () => null); } }) : null),
+    embedBox);
+}
+function renderBulk() {
+  const bar = $('#bulk'), ids = [...selected];
+  bar.hidden = !(cfg.edit && ids.length);
+  if (bar.hidden) return bar.replaceChildren();
+  const clear = () => { selected.clear(); document.querySelectorAll('.xhead input').forEach(c => c.checked = false); renderBulk(); };
+  bar.replaceChildren(el('strong', {textContent: ids.length + '件を選択中'}), tagSelect(ids, '＋タグを付ける'),
+    act('✓ 確認済みにする', () => change(ids, p => ({...p, done: true}))),
+    act('削除', () => { if (confirm(ids.length + '件を削除しますか？')) { selected.clear(); change(ids, () => null); } }, 'danger'),
+    act('選択を解除', clear));
+}
 function makeCard(p) {
   const x = xUrls(p);
-  if (x.length) {
-    const more = el('button', {type: 'button', textContent: cfg.edit ? '詳細・編集' : '詳細'});
-    more.onclick = () => openView(p);
-    const hasMemo = p.body.replace(/https?:\/\/\S+/g, '').trim() || p.images.length;   // 自分で書き足した記事だけ見出しを付ける
-    return el('div', {className: 'card xcard'}, hasMemo ? el('h2', {textContent: p.title}) : null, ...xEmbeds(p, x), mediaStrip(p), ...pictures(p),
-      el('div', {className: 'row', style: 'justify-content:space-between'}, el('div', {className: 'meta'}, ...badges(p)), more));
-  }
+  // 長い記事は、本文中にXのURLがあっても見出しのカードにする
+  if (x.length && p.body.replace(/https?:\/\/\S+/g, '').trim().length <= 300) return makeXCard(p, x);
   const yt = p.links.map(parseLink).find(k => k.type === 'yt');
   const thumbs = p.images.length ? pictures(p) : yt ? [el('img', {src: `https://i.ytimg.com/vi/${yt.id}/mqdefault.jpg`, alt: '', loading: 'lazy'})] : [];
   const card = el('button', {className: 'card'}, ...thumbs,
@@ -433,8 +522,9 @@ function render() {
   $('#cats').replaceChildren(...['すべて', ...CATS].map(c => {
     const b = el('button', {textContent: c, ariaPressed: String(c === cat)}); b.onclick = () => { cat = c; render(); }; return b;
   }));
-  const shown = posts.filter(p => (cat === 'すべて' || p.category === cat) && words.every(w => [p.title, p.body, p.category, ...p.tags].join(' ').toLowerCase().includes(w)));
+  const shown = posts.filter(p => (cat === 'すべて' || p.category === cat || p.tags.includes(cat)) && words.every(w => [p.title, p.body, p.category, p.x?.text, p.x?.quote, ...p.links, ...p.tags].join(' ').toLowerCase().includes(w)));
   renderList(posts, shown);
+  renderBulk();
   const n = Object.keys(ready()).length;
   $('#notice').textContent = shown.length ? '' : '該当する記事はまだありません。';
   $('#fab').hidden = !cfg.edit; $('#xFab').hidden = !(cfg.edit && matchMedia('(pointer: coarse)').matches);
