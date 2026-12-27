@@ -30,6 +30,7 @@ label{display:block;margin:12px 0 4px;color:var(--sub);font-size:14px}
 .chips button[aria-pressed=true]{background:var(--ink2);border-color:var(--ink2)}
 #list{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));margin-top:10px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;cursor:pointer;overflow:hidden;text-align:left;display:block;width:100%}
+.card.xcard{cursor:default;padding:8px}#list{align-items:start}
 .card img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px}
 .card h2{font-size:17px;margin:6px 0}
 .meta{color:var(--sub);font-size:13px}
@@ -336,19 +337,45 @@ function openView(p) {
     el('div', {className: 'meta', textContent: '更新日: ' + (p.updatedAt ? new Date(p.updatedAt).toLocaleDateString('ja-JP') : '-')}));
   v.showModal(); v.scrollTop = 0;
 }
+// Xポストだけの記事は、見出しではなくポスト本体を一覧に表示する
+const isXPost = p => !p.body.trim() && !p.images.length && p.links.length > 0 && p.links.every(u => parseLink(u).type === 'x');
+function makeCard(p) {
+  if (isXPost(p)) {
+    const more = el('button', {type: 'button', textContent: cfg.edit ? '詳細・編集' : '詳細'});
+    more.onclick = () => openView(p);
+    return el('div', {className: 'card xcard'},
+      ...p.links.flatMap(u => [p.quotes?.includes(u) ? el('div', {className: 'meta', textContent: '↪ 引用されているポスト'}) : null, renderLink(u)]).filter(Boolean),
+      el('div', {className: 'row', style: 'justify-content:space-between'}, el('div', {className: 'meta'}, ...badges(p)), more));
+  }
+  const yt = p.links.map(parseLink).find(k => k.type === 'yt');
+  const thumb = p.images[0] ? imgSrc(p.images[0].path) : yt ? `https://i.ytimg.com/vi/${yt.id}/mqdefault.jpg` : '';
+  const card = el('button', {className: 'card'}, thumb ? el('img', {src: thumb, alt: '', loading: 'lazy'}) : null,
+    el('h2', {textContent: p.title}), el('div', {className: 'meta'}, ...badges(p)), el('div', {className: 'meta', textContent: p.tags.map(t => '#' + t).join(' ')}));
+  card.onclick = () => openView(p);
+  return card;
+}
+// 埋め込みは並べ替えると読み直しになるため、既にあるカードは動かさず表示・非表示だけ切り替える
+const cards = new Map();
+function renderList(posts, shown) {
+  const list = $('#list'), visible = new Set(shown.map(p => p.id));
+  const keys = posts.map(p => JSON.stringify([p, !!pending[p.id], cfg.edit]));
+  for (const [key, node] of cards) if (!keys.includes(key)) { node.remove(); cards.delete(key); }
+  let next = list.firstChild;
+  posts.forEach((p, i) => {
+    let node = cards.get(keys[i]);
+    if (!node) cards.set(keys[i], node = makeCard(p));
+    if (node === next) next = next.nextSibling;
+    else if (!node.parentNode) list.insertBefore(node, next);
+    node.hidden = !visible.has(p.id);
+  });
+}
 function render() {
   const posts = allPosts(), words = $('#q').value.toLowerCase().split(/\s+/).filter(Boolean);
   $('#cats').replaceChildren(...['すべて', ...CATS].map(c => {
     const b = el('button', {textContent: c, ariaPressed: String(c === cat)}); b.onclick = () => { cat = c; render(); }; return b;
   }));
   const shown = posts.filter(p => (cat === 'すべて' || p.category === cat) && words.every(w => [p.title, p.body, p.category, ...p.tags].join(' ').toLowerCase().includes(w)));
-  $('#list').replaceChildren(...shown.map(p => {
-    const yt = p.links.map(parseLink).find(k => k.type === 'yt');
-    const thumb = p.images[0] ? imgSrc(p.images[0].path) : yt ? `https://i.ytimg.com/vi/${yt.id}/mqdefault.jpg` : '';
-    const card = el('button', {className: 'card'}, thumb ? el('img', {src: thumb, alt: '', loading: 'lazy'}) : null,
-      el('h2', {textContent: p.title}), el('div', {className: 'meta'}, ...badges(p)), el('div', {className: 'meta', textContent: p.tags.map(t => '#' + t).join(' ')}));
-    card.onclick = () => openView(p); return card;
-  }));
+  renderList(posts, shown);
   const n = Object.keys(ready()).length;
   $('#notice').textContent = shown.length ? '' : '該当する記事はまだありません。';
   $('#fab').hidden = !cfg.edit;
