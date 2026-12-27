@@ -108,6 +108,8 @@ details{margin:12px 0}summary{cursor:pointer;color:var(--sub)}
 #stage video{width:100%;height:100%}
 #stage.actual>img{max-width:none;max-height:none;cursor:zoom-out}#stage>img{cursor:zoom-in}
 #stage iframe{width:min(550px,100%);height:100%;max-height:none}#stage iframe.yt-frame{width:100%;height:auto;aspect-ratio:16/9;max-height:100%}
+.tabrow{display:flex;gap:6px;margin-bottom:8px}.tabrow input{flex:1;min-width:0}.tabrow button,.tabrow .spacer{width:40px;flex:none;padding:0}
+.chips button.manage{border-style:dashed}
 [hidden]{display:none!important}
 footer{text-align:center;color:var(--sub);font-size:11.5px;padding:36px 16px}
 </style>
@@ -125,10 +127,20 @@ footer{text-align:center;color:var(--sub);font-size:11.5px;padding:36px 16px}
   <div id="notice"></div>
   <div id="list"></div>
 </main>
-<footer>個人が運営する非公式の攻略まとめです。任天堂株式会社とは関係ありません。<br>記載内容はアップデートで変わることがあります。出典を確認してください。<br>表示の版: 14</footer>
+<footer>個人が運営する非公式の攻略まとめです。任天堂株式会社とは関係ありません。<br>記載内容はアップデートで変わることがあります。出典を確認してください。<br>表示の版: 15</footer>
 <div id="fabs"><button id="xFab" hidden>📋 Xを貼る</button><button id="fab" class="primary" hidden>＋ 追加</button></div>
 
 <dialog id="view"></dialog>
+
+<dialog id="tabsDlg">
+  <div class="row dtop" style="justify-content:space-between"><strong>タブの編集</strong><button type="button" data-close>閉じる</button></div>
+  <form id="tabForm">
+    <div id="tabList"></div>
+    <button type="button" id="tabAdd">＋ タブを追加</button>
+    <p class="meta">名前を変えても、記事はそのタブに残ります。削除したタブの記事は「その他」に表示されます。</p>
+    <div class="row" style="justify-content:flex-end"><button class="primary">保存する</button></div>
+  </form>
+</dialog>
 
 <dialog id="look">
   <div class="row dtop" style="justify-content:space-between"><strong>配色</strong><button type="button" data-close>閉じる</button></div>
@@ -211,6 +223,29 @@ let cfg = Object.assign({...guessRepo(), branch: 'main', token: '', edit: false}
 let pending = store.get('pending', {});   // id -> 記事 または {deleted:true}
 let remote = [];
 let cat = 'すべて';
+/* ---------- タブ ---------- */
+// key は記事の分類に使う固定の値、name は画面に出す名前。名前を変えても記事はそのまま
+const FIXED = ['すべて', 'Xポスト', 'その他'];   // 削除できないタブ
+const defaultTabs = () => ['すべて', 'Xポスト', ...CATS].map(k => ({key: k, name: k}));
+function cleanTabs(list) {
+  if (!Array.isArray(list)) return defaultTabs();
+  const seen = new Set();
+  const tabs = list.filter(t => t && typeof t.key === 'string' && t.key && !seen.has(t.key) && seen.add(t.key))
+    .map(t => ({key: t.key, name: String(t.name || '').trim().slice(0, 20) || t.key}));
+  if (!seen.has('すべて')) tabs.unshift({key: 'すべて', name: 'すべて'});
+  if (!seen.has('Xポスト')) tabs.splice(1, 0, {key: 'Xポスト', name: 'Xポスト'});
+  if (!seen.has('その他')) tabs.push({key: 'その他', name: 'その他'});
+  return tabs;
+}
+let tabs = cleanTabs(store.get('tabs', null));
+const postTabs = () => tabs.filter(t => t.key !== 'すべて' && t.key !== 'Xポスト');   // 記事の分類に選べるもの
+const catKey = v => postTabs().find(t => t.key === v || t.name === v)?.key || 'その他';
+const catName = k => tabs.find(t => t.key === catKey(k))?.name || 'その他';
+function inTab(p, key) {
+  if (key === 'すべて') return true;
+  if (key === 'Xポスト') return xUrls(p).length > 0;
+  return catKey(p.category) === key || p.tags.includes(tabs.find(t => t.key === key)?.name);
+}
 let theme = store.get('theme', 'dark') === 'light' ? 'light' : 'dark';   // 端末ごとに保存
 function applyTheme() {
   document.documentElement.dataset.theme = theme;
@@ -242,7 +277,7 @@ const twimg = u => /^https:\/\/(pbs|video)\.twimg\.com\/[\w\-./?=&%]+$/.test(u |
 const str = v => typeof v === 'string' ? v : '';
 const arr = v => Array.isArray(v) ? v : [];
 const clean = p => ({
-  id: str(p.id), title: str(p.title) || '(無題)', category: CATS.includes(p.category) ? p.category : 'その他',
+  id: str(p.id), title: str(p.title) || '(無題)', category: str(p.category) || 'その他',
   tags: arr(p.tags).map(String), author: AUTHORS[p.author] ? p.author : 'self', body: str(p.body),
   sources: arr(p.sources).filter(s => s && safeUrl(s.url)).map(s => ({url: safeUrl(s.url), title: str(s.title), checked: !!s.checked})),
   links: arr(p.links).map(safeUrl).filter(Boolean),
@@ -405,7 +440,7 @@ function renderLink(u) {
   return wrap;
 }
 const badges = p => [
-  el('span', {className: 'badge', textContent: p.category}),
+  el('span', {className: 'badge', textContent: catName(p.category)}),
   p.author !== 'self' && el('span', {className: 'badge', textContent: AUTHORS[p.author]}),
   p.author === 'chatgpt' && !(p.sources.length && p.sources.every(s => s.checked)) && el('span', {className: 'badge warn', textContent: '出典未確認'}),
   pending[p.id] && el('span', {className: 'badge draft', textContent: '未公開'})
@@ -538,10 +573,15 @@ function renderList(posts, shown) {
 }
 function render() {
   const posts = allPosts(), words = $('#q').value.toLowerCase().split(/\s+/).filter(Boolean);
-  $('#cats').replaceChildren(...['すべて', ...CATS].map(c => {
-    const b = el('button', {textContent: c, ariaPressed: String(c === cat)}); b.onclick = () => { cat = c; render(); }; return b;
-  }));
-  const shown = posts.filter(p => (cat === 'すべて' || p.category === cat || p.tags.includes(cat)) && words.every(w => [p.title, p.body, p.category, p.x?.text, p.x?.quote, ...p.links, ...p.tags].join(' ').toLowerCase().includes(w)));
+  if (!tabs.some(t => t.key === cat)) cat = 'すべて';
+  const chips = tabs.map(t => {
+    const b = el('button', {textContent: t.name, ariaPressed: String(t.key === cat)}); b.onclick = () => { cat = t.key; render(); }; return b;
+  });
+  if (cfg.edit) { const b = el('button', {textContent: '✎ タブ編集', className: 'manage'}); b.onclick = openTabs; chips.push(b); }
+  const x = $('#cats').scrollLeft;
+  $('#cats').replaceChildren(...chips);
+  $('#cats').scrollLeft = x;
+  const shown = posts.filter(p => inTab(p, cat) && words.every(w => [p.title, p.body, catName(p.category), p.x?.text, p.x?.quote, ...p.links, ...p.tags].join(' ').toLowerCase().includes(w)));
   renderList(posts, shown);
   const n = Object.keys(ready()).length;
   $('#notice').textContent = shown.length ? '' : '該当する記事はまだありません。';
@@ -571,12 +611,13 @@ function renderImages() {
 }
 function openEdit(p, isNew = false) {
   editingId = p && !isNew ? p.id : null;
-  const d = clean(p || {category: CATS.includes(cat) ? cat : 'その他'});
+  const d = clean(p || {category: catKey(cat)});
+  $('#fCat').replaceChildren(...postTabs().map(t => el('option', {value: t.key, textContent: t.name})));
   if (!p || (isNew && !p.title)) d.title = '';
   $('#form').reset(); $('#sources').replaceChildren();
   $('#editTitle').textContent = editingId ? '記事を編集' : '記事を追加';
   $('#xbox').hidden = !!p; $('#xState').textContent = '';
-  $('#fTitle').value = d.title; $('#fCat').value = d.category; $('#fAuthor').value = d.author;
+  $('#fTitle').value = d.title; $('#fCat').value = catKey(d.category); $('#fAuthor').value = d.author;
   $('#fHold').checked = !!d.hold; $('#fTags').value = d.tags.join(' '); $('#fBody').value = d.body; $('#fLinks').value = d.links.join('\n');
   d.sources.forEach(sourceRow); draftImages = d.images.map(i => ({...i})); renderImages(); draftQuotes = d.quotes || []; draftX = {links: xUrls(d).map(xId).join(), x: d.x, media: d.media};
   $('#edit').showModal(); $('#edit').scrollTop = 0;
@@ -626,11 +667,11 @@ $('#pasteBtn').onclick = async () => {
 };
 
 /* ---------- ChatGPT取り込み ---------- */
-const PROMPT = `スプラトゥーン3の「（ここに知りたい内容）」について、最新のウェブ情報を検索してまとめてください。
+const PROMPT = () => `スプラトゥーン3の「（ここに知りたい内容）」について、最新のウェブ情報を検索してまとめてください。
 次のJSONを1つのコードブロックで出力してください。
-{"title":"","category":"${CATS.join('か')}のどれか1つ","tags":[""],"body":"## 見出し\\n- 要点","sources":[{"title":"","url":""}]}
+{"title":"","category":"${postTabs().map(t => t.name).join('か')}のどれか1つ","tags":[""],"body":"## 見出し\\n- 要点","sources":[{"title":"","url":""}]}
 条件: 自分の言葉でまとめ、サイトの文章を丸写ししない。sourcesには実際に参照したページのURLだけを書く。確認できないことは本文に「未確認」と書く。対象のバージョンや日付が分かれば本文に書く。`;
-$('#copyPrompt').onclick = async () => { try { await navigator.clipboard.writeText(PROMPT); toast('コピーしました'); } catch { $('#aiText').value = PROMPT; toast('下の欄の文をコピーしてください'); } };
+$('#copyPrompt').onclick = async () => { try { await navigator.clipboard.writeText(PROMPT()); toast('コピーしました'); } catch { $('#aiText').value = PROMPT(); toast('下の欄の文をコピーしてください'); } };
 function parseAI(text) {
   const a = text.indexOf('{'), b = text.lastIndexOf('}');
   if (a >= 0 && b > a) try { const j = JSON.parse(text.slice(a, b + 1)); if (j.body || j.title) return j; } catch {}
@@ -652,7 +693,7 @@ function aiToPost(text) {
 function applyText(t) {
   if (!t.trim()) return toast('内容が空です');
   const d = aiToPost(t);
-  $('#fTitle').value = d.title; $('#fCat').value = d.category; $('#fAuthor').value = 'chatgpt';
+  $('#fTitle').value = d.title; $('#fCat').value = catKey(d.category); $('#fAuthor').value = 'chatgpt';
   $('#fTags').value = d.tags.join(' '); $('#fBody').value = d.body;
   $('#sources').replaceChildren(); d.sources.forEach(sourceRow); $('#fHold').checked = true;
   toast('反映しました。内容と公開してよいかを確認して保存してください', 6000);
@@ -739,6 +780,65 @@ window.addEventListener('message', e => {   // 埋め込みポストの高さを
   if (h > 0) document.querySelectorAll('iframe').forEach(f => { if (f.contentWindow === e.source) f.height = Math.ceil(h); });
 });
 
+/* ---------- タブの保存と編集 ---------- */
+async function fetchTabs() {
+  if (canPush()) {
+    try { const f = await gh('categories.json'); return {list: JSON.parse(unb64(f.content)).tabs, sha: f.sha}; }
+    catch (e) { if (e.status === 404) return {list: null}; throw e; }
+  }
+  const r = await fetch('categories.json?t=' + Date.now(), {cache: 'no-store'});
+  return {list: r.ok ? (await r.json()).tabs : null};
+}
+let tabsUnsent = store.get('tabsUnsent', false), tabsSaving = false;
+async function loadTabs() {
+  if (tabsUnsent) return canPush() ? saveTabs() : undefined;   // 未公開の変更は消さない
+  try {
+    const {list} = await fetchTabs();
+    if (tabsUnsent || tabsSaving) return;
+    const next = cleanTabs(list);
+    if (JSON.stringify(next) !== JSON.stringify(tabs)) { tabs = next; store.set('tabs', tabs); render(); }
+  } catch { /* 読めないときは前回のタブを使う */ }
+}
+async function saveTabs() {
+  if (tabsSaving) return;
+  tabsSaving = true;
+  const sent = JSON.stringify(tabs);
+  try {
+    const {sha} = await fetchTabs();
+    await gh('categories.json', {method: 'PUT', body: JSON.stringify({message: 'タブを更新', content: b64(JSON.stringify({tabs: JSON.parse(sent)}, null, 2) + '\n'), ...(sha && {sha}), ...(cfg.branch && {branch: cfg.branch})})});
+    if (JSON.stringify(tabs) === sent) { tabsUnsent = false; store.set('tabsUnsent', false); toast('タブを保存しました'); }
+  } catch (e) { toast('タブを公開できませんでした：' + e.message, 7000); }
+  tabsSaving = false;
+  if (tabsUnsent && JSON.stringify(tabs) !== sent) saveTabs();
+}
+function tabRow(t) {
+  const name = el('input', {value: t.name, maxLength: 20, ariaLabel: 'タブの名前', placeholder: 'タブの名前'});
+  const row = el('div', {className: 'tabrow'}, name);
+  const move = d => { const other = d < 0 ? row.previousElementSibling : row.nextElementSibling; if (other) d < 0 ? other.before(row) : other.after(row); };
+  const btn = (text, label, fn, cls = '') => { const b = el('button', {type: 'button', textContent: text, ariaLabel: label, title: label, className: cls}); b.onclick = fn; return b; };
+  row.append(btn('↑', '前へ移動', () => move(-1)), btn('↓', '後ろへ移動', () => move(1)),
+    FIXED.includes(t.key) ? el('span', {className: 'spacer'}) : btn('×', '削除', () => row.remove(), 'danger'));
+  row.read = () => ({key: t.key, name: name.value});
+  return row;
+}
+function openTabs() {
+  $('#tabList').replaceChildren(...tabs.map(tabRow));
+  $('#tabsDlg').showModal();
+}
+$('#tabAdd').onclick = () => {
+  const row = tabRow({key: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: ''});
+  const last = [...$('#tabList').children].find(r => r.read().key === 'その他');   // 「その他」の手前に入れる
+  last ? last.before(row) : $('#tabList').append(row); row.querySelector('input').focus();
+};
+$('#tabForm').onsubmit = e => {
+  e.preventDefault();
+  const rows = [...$('#tabList').children].map(r => r.read());
+  if (rows.some(t => !t.name.trim())) return toast('名前が空のタブがあります');
+  tabs = cleanTabs(rows); store.set('tabs', tabs); tabsUnsent = true; store.set('tabsUnsent', true);
+  $('#tabsDlg').close(); render();
+  canPush() ? saveTabs() : toast('この端末にだけ保存しました。公開するにはトークンを登録してください', 6000);
+};
+
 /* ---------- 設定 ---------- */
 async function load() {
   try { remote = (await fetchRemote()).posts; }
@@ -764,6 +864,7 @@ async function refresh(minGap) {
     // 取得中にこの画面で保存した場合は古い結果を使わない。変化がなければ描き直さない
     if (remote === before && !busy && JSON.stringify(posts) !== JSON.stringify(remote)) { remote = posts; render(); }
   } catch { /* 一時的な通信エラーは次の回で取り直す */ }
+  await loadTabs();
   refreshing = false;
 }
 window.addEventListener('focus', () => refresh(2000));
@@ -778,7 +879,7 @@ $('#settingsBtn').onclick = () => {
 };
 $('#sSave').onclick = async () => {
   cfg = {edit: $('#sEdit').checked, owner: $('#sOwner').value.trim(), repo: $('#sRepo').value.trim(), branch: $('#sBranch').value.trim(), token: $('#sToken').value.trim()};
-  store.set('cfg', cfg); $('#settings').close(); await load(); toast('設定を保存しました');
+  store.set('cfg', cfg); $('#settings').close(); await load(); await loadTabs(); toast('設定を保存しました');
 };
 $('#sClearToken').onclick = () => { cfg.token = ''; $('#sToken').value = ''; store.set('cfg', cfg); render(); toast('この端末からトークンを削除しました'); };
 function exportJson() {
@@ -794,9 +895,8 @@ $('#zoom').onclose = () => $('#stage').replaceChildren();   // 閉じたら動�
 $('#zoom').onkeydown = e => { if (e.target.tagName !== 'VIDEO' && zoomList.length > 1) { if (e.key === 'ArrowLeft') moveZoom(-1); if (e.key === 'ArrowRight') moveZoom(1); } };
 $('#q').oninput = render;
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
-$('#fCat').replaceChildren(...CATS.map(c => el('option', {value: c, textContent: c})));
 window.addEventListener('hashchange', intake);
-render(); const loaded = load(); loaded.then(intake);
+render(); const loaded = load(); loaded.then(loadTabs); loaded.then(intake);
 </script>
 </body>
 </html>
