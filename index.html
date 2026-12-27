@@ -38,6 +38,9 @@ label{display:block;margin:12px 0 4px;color:var(--sub);font-size:14px}
 .badge.draft{background:var(--bad);border-color:var(--bad);color:#14121f}
 dialog{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:16px;width:min(720px,96vw);max-height:92dvh;padding:18px}
 dialog::backdrop{background:#000a}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{background:var(--card);white-space:nowrap}td{min-width:7em}
+.body h4{font-size:15px;margin:14px 0 4px}
+#view li,#view .meta,#view figcaption{overflow-wrap:anywhere}
 .body h3{border-left:5px solid var(--ink);padding-left:8px;font-size:17px}
 .body p{margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere}
 figure{margin:12px 0}figure img{max-width:100%;border-radius:8px}figcaption{font-size:12px;color:var(--sub)}
@@ -74,9 +77,11 @@ footer{text-align:center;color:var(--sub);font-size:12px;padding:30px 16px}
   <form id="form">
     <div class="row" style="justify-content:space-between"><strong id="editTitle">記事を追加</strong><button type="button" data-close>閉じる</button></div>
     <details id="aiBox">
-      <summary>ChatGPTの回答を取り込む</summary>
+      <summary>ChatGPTの回答・全文ファイルを取り込む</summary>
+      <label for="mdFile">全文ファイル（.txt / .md）を選ぶと入力欄に反映します</label>
+      <input type="file" id="mdFile" accept=".txt,.md,text/plain,text/markdown">
       <button type="button" id="copyPrompt">① 依頼文をコピー</button>
-      <label for="aiText">② ChatGPTの回答（コードブロックごと）を貼り付け</label>
+      <label for="aiText">② ChatGPTの回答や全文を貼り付け（回答の「コピー」ボタンを使うと表やURLが残ります）</label>
       <textarea id="aiText" rows="4"></textarea>
       <button type="button" id="aiApply">③ 入力欄に反映</button>
     </details>
@@ -93,6 +98,7 @@ footer{text-align:center;color:var(--sub);font-size:12px;padding:30px 16px}
     <button type="button" id="pasteBtn">📋 コピーしたURLを貼り付け</button>
     <label for="fFile">画像（自分で撮ったスクショなど）</label><input id="fFile" type="file" accept="image/*" multiple>
     <div id="images"></div>
+    <label><input type="checkbox" id="fHold"> まだ公開しない（この端末だけの下書き）</label>
     <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="primary" id="saveBtn">保存する</button></div>
   </form>
 </dialog>
@@ -147,7 +153,7 @@ const clean = p => ({
   sources: arr(p.sources).filter(s => s && safeUrl(s.url)).map(s => ({url: safeUrl(s.url), title: str(s.title), checked: !!s.checked})),
   links: arr(p.links).map(safeUrl).filter(Boolean),
   images: arr(p.images).filter(i => i && safeImg(i.path)).map(i => ({path: i.path, credit: str(i.credit), sourceUrl: safeUrl(i.sourceUrl)})),
-  updatedAt: str(p.updatedAt)
+  updatedAt: str(p.updatedAt), ...(p.hold && {hold: true})
 });
 
 /* ---------- 読み込みとGitHub保存 ---------- */
@@ -181,13 +187,14 @@ const merge = (posts, ops) => {
   return [...map.values()];
 };
 const allPosts = () => merge(remote, pending).map(clean).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+const ready = () => Object.fromEntries(Object.entries(pending).filter(([, op]) => !op.hold));
 const toJson = posts => JSON.stringify({version: 1, posts}, null, 2) + '\n';
 
 let busy = false;
 async function publish() {
-  if (busy || !canPush() || !Object.keys(pending).length) return;
+  if (busy || !canPush() || !Object.keys(ready()).length) return;
   busy = true; render(); toast('GitHubに保存中…');
-  const sent = JSON.parse(JSON.stringify(pending));
+  const sent = JSON.parse(JSON.stringify(ready()));
   try {
     const ops = JSON.parse(JSON.stringify(sent));
     for (const p of Object.values(ops)) for (const [i, img] of (p.images || []).entries()) {
@@ -232,15 +239,56 @@ const parseLink = u => {
   return {type: 'web'};
 };
 const link = (url, text) => el('a', {href: url, textContent: text || url, target: '_blank', rel: 'noopener noreferrer'});
-const linkify = line => line.split(/(https?:\/\/[^\s<>"'）」、。]+)/).map((s, i) => i % 2 && safeUrl(s) ? link(safeUrl(s), s) : s);
+const isImageUrl = u => { try { const x = new URL(u); return x.hostname === 'images.openai.com' || /\.(png|jpe?g|webp|gif)$/i.test(x.pathname); } catch { return false; } };
+const isRootOnly = u => { const x = new URL(u); x.searchParams.delete('utm_source'); return x.pathname === '/' && !x.search && /(^|\.)(youtu\.be|youtube\.com|docs\.google\.com)$/.test(x.hostname); };
+const unescapeMd = t => t.replace(/\\([\\*_#\[\]()|`>.!-])/g, '$1');
+const INLINE = /(!?\[(?:[^\[\]]|\[[^\]]*\])*\]\(https?:\/\/[^\s)]+\)|\*\*.+?\*\*|https?:\/\/[^\s<>"'）」、。|]+)/g;
+function remoteImage(url, label) {
+  const img = el('img', {src: url, alt: label, loading: 'lazy', referrerPolicy: 'no-referrer'});
+  const fig = el('figure', {}, img, el('figcaption', {}, label + ' ', link(url, '画像のURL')));
+  img.onerror = () => img.replaceWith(el('div', {className: 'meta', textContent: '（画像を表示できません。URLから確認してください）'}));
+  return fig;
+}
+function inline(text) {
+  return text.split(INLINE).map((s, i) => {
+    if (!(i % 2)) return unescapeMd(s);
+    if (s.startsWith('**')) return el('strong', {}, ...inline(s.slice(2, -2)));
+    const m = /^!?\[(.*)\]\((\S+)\)$/.exec(s), url = safeUrl(m ? m[2] : s);
+    if (!url) return s;
+    const label = unescapeMd(m ? m[1] : s);
+    if (isRootOnly(url)) return el('span', {}, label, el('span', {className: 'badge warn', textContent: 'URL未確認'}));
+    return link(url, label);
+  });
+}
 function renderBody(text) {
   const box = el('div', {className: 'body'});
-  let ul = null;
-  for (const line of text.split('\n')) {
-    if (/^[-・] ?/.test(line)) { if (!ul) box.append(ul = el('ul')); ul.append(el('li', {}, ...linkify(line.replace(/^[-・] ?/, '')))); continue; }
-    ul = null;
-    if (/^#{1,3} /.test(line)) box.append(el('h3', {textContent: line.replace(/^#+ /, '')}));
-    else if (line.trim()) box.append(el('p', {}, ...linkify(line)));
+  let list = null, table = null;
+  const lines = text.replace(/\r/g, '').replace(/\\\*\\\*/g, '**').split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (line.startsWith('|')) {
+      const cells = line.replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => c.trim());
+      if (cells.every(c => /^:?-{2,}:?$/.test(c))) continue;
+      list = null;
+      const head = !table;
+      if (head) box.append(el('div', {className: 'scroll'}, table = el('table')));
+      table.append(el('tr', {}, ...cells.map(c => el(head ? 'th' : 'td', {}, ...inline(c)))));
+      continue;
+    }
+    table = null;
+    const item = /^(?:([-*・])\s*|(\d+)[.)]\s+)(?!\*)(.*)$/.exec(line);
+    if (item) {
+      const tag = item[2] ? 'OL' : 'UL';
+      if (!list || list.tagName !== tag) box.append(list = el(tag.toLowerCase(), item[2] ? {start: +item[2]} : {}));
+      list.append(el('li', {}, ...inline(item[3]))); continue;
+    }
+    list = null;
+    const h = /^(#{1,6})\s+(.*)$/.exec(line);
+    const img = /^!?\[((?:[^\[\]]|\[[^\]]*\])*)\]\((https?:\/\/[^\s)]+)\)$/.exec(line);
+    if (h) box.append(el(h[1].length >= 3 ? 'h4' : 'h3', {}, ...inline(h[2].replace(/\*\*/g, ''))));
+    else if (img && safeUrl(img[2]) && isImageUrl(img[2])) box.append(remoteImage(safeUrl(img[2]), unescapeMd(img[1])));
+    else if (/^(-{3,}|\*{3,})$/.test(line)) box.append(el('hr'));
+    else if (line) box.append(el('p', {}, ...inline(line)));
   }
   return box;
 }
@@ -302,7 +350,7 @@ function render() {
       el('h2', {textContent: p.title}), el('div', {className: 'meta'}, ...badges(p)), el('div', {className: 'meta', textContent: p.tags.map(t => '#' + t).join(' ')}));
     card.onclick = () => openView(p); return card;
   }));
-  const n = Object.keys(pending).length;
+  const n = Object.keys(ready()).length;
   $('#notice').textContent = shown.length ? '' : '該当する記事はまだありません。';
   $('#fab').hidden = !cfg.edit;
   const pb = $('#publishBtn'); pb.hidden = !(cfg.edit && n); pb.disabled = busy;
@@ -335,7 +383,7 @@ function openEdit(p, isNew = false) {
   $('#form').reset(); $('#sources').replaceChildren();
   $('#editTitle').textContent = editingId ? '記事を編集' : '記事を追加';
   $('#fTitle').value = d.title; $('#fCat').value = d.category; $('#fAuthor').value = d.author;
-  $('#fTags').value = d.tags.join(' '); $('#fBody').value = d.body; $('#fLinks').value = d.links.join('\n');
+  $('#fHold').checked = !!d.hold; $('#fTags').value = d.tags.join(' '); $('#fBody').value = d.body; $('#fLinks').value = d.links.join('\n');
   d.sources.forEach(sourceRow); draftImages = d.images.map(i => ({...i})); renderImages();
   $('#edit').showModal(); $('#edit').scrollTop = 0;
 }
@@ -348,13 +396,13 @@ $('#form').onsubmit = e => {
     id: editingId || 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
     title: $('#fTitle').value.trim(), category: $('#fCat').value, author: $('#fAuthor').value,
     tags: $('#fTags').value.split(/[\s　,、#]+/).filter(Boolean), body: $('#fBody').value,
-    sources, links: lines, images: draftImages, updatedAt: new Date().toISOString()
+    sources, links: lines, images: draftImages, hold: $('#fHold').checked, updatedAt: new Date().toISOString()
   });
   const next = {...pending, [post.id]: post};
   if (!store.set('pending', next)) { pending = next; toast('端末の保存容量を超えました。閉じる前に公開か書き出しをしてください', 7000); }
   else pending = next;
   $('#edit').close(); render();
-  canPush() ? publish() : toast('下書きを保存しました（まだ公開されていません）');
+  canPush() && !post.hold ? publish() : toast('下書きを保存しました（まだ公開されていません）');
 };
 async function shrink(file) {
   const url = URL.createObjectURL(file);
@@ -388,19 +436,35 @@ $('#copyPrompt').onclick = async () => { try { await navigator.clipboard.writeTe
 function parseAI(text) {
   const a = text.indexOf('{'), b = text.lastIndexOf('}');
   if (a >= 0 && b > a) try { const j = JSON.parse(text.slice(a, b + 1)); if (j.body || j.title) return j; } catch {}
-  const urls = [...new Set(text.match(/https?:\/\/[^\s<>"'）」、。\])]+/g) || [])];
-  return {title: (text.trim().split('\n')[0] || '').replace(/^#+ /, '').slice(0, 60), body: text.trim(), sources: urls.map(url => ({url}))};
+  let body = text.replace(/^\uFEFF/, '').replace(/\r/g, '').replace(/^<pasted_content[^>]*>\n|\n<\/pasted_content[^>]*>\s*$/g, '').trim();
+  const first = body.split('\n')[0];
+  const title = unescapeMd(first.replace(/^#+\s*/, '').replace(/\*\*/g, '')).slice(0, 120);
+  if (/^#\s/.test(first)) body = body.slice(first.length).trim();
+  const found = new Map();
+  for (const m of body.matchAll(/(?:\[((?:[^\[\]]|\[[^\]]*\])*)\]\()?(https?:\/\/[^\s<>"'）」、。|)\]]+)/g)) {
+    const url = safeUrl(m[2]);
+    if (url && !isImageUrl(url) && !isRootOnly(url) && !found.has(url)) found.set(url, unescapeMd(m[1] || ''));
+  }
+  return {title, body, sources: [...found].map(([url, title]) => ({url, title}))};
 }
 function aiToPost(text) {
   const j = parseAI(text);
   return clean({...j, author: 'chatgpt', sources: arr(j.sources).map(s => ({...s, checked: false}))});
 }
-$('#aiApply').onclick = () => {
-  const t = $('#aiText').value; if (!t.trim()) return toast('回答を貼り付けてください');
+function applyText(t) {
+  if (!t.trim()) return toast('内容が空です');
   const d = aiToPost(t);
   $('#fTitle').value = d.title; $('#fCat').value = d.category; $('#fAuthor').value = 'chatgpt';
   $('#fTags').value = d.tags.join(' '); $('#fBody').value = d.body;
-  $('#sources').replaceChildren(); d.sources.forEach(sourceRow); toast('反映しました。出典を開いて確認してください');
+  $('#sources').replaceChildren(); d.sources.forEach(sourceRow); $('#fHold').checked = true;
+  toast('反映しました。内容と公開してよいかを確認して保存してください', 6000);
+}
+$('#aiApply').onclick = () => applyText($('#aiText').value);
+$('#mdFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  if (f.size > 500000) return toast('ファイルが大きすぎます（500KBまで）');
+  applyText(await f.text());
 };
 
 /* ---------- 外部からの取り込み（Tampermonkey・スマホの共有） ---------- */
@@ -452,7 +516,7 @@ $('#sSave').onclick = async () => {
 };
 $('#sClearToken').onclick = () => { cfg.token = ''; $('#sToken').value = ''; store.set('cfg', cfg); render(); toast('この端末からトークンを削除しました'); };
 function exportJson() {
-  const a = el('a', {href: URL.createObjectURL(new Blob([toJson(allPosts())], {type: 'application/json'})), download: 'data.json'});
+  const a = el('a', {href: URL.createObjectURL(new Blob([toJson(merge(remote, ready()).map(clean))], {type: 'application/json'})), download: 'data.json'});
   document.body.append(a); a.click(); a.remove();
 }
 $('#exportBtn').onclick = exportJson;
