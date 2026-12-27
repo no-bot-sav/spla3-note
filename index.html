@@ -31,7 +31,7 @@ label{display:block;margin:12px 0 4px;color:var(--sub);font-size:14px}
 #list{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));margin-top:10px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;cursor:pointer;overflow:hidden;text-align:left;display:block;width:100%}
 .card.xcard{cursor:default;padding:8px}#list{align-items:start}
-.card img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px}
+.card img{width:100%;height:auto;border-radius:8px;margin-bottom:4px}
 .card h2{font-size:17px;margin:6px 0}
 .meta{color:var(--sub);font-size:13px}
 .badge{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:0 7px;margin-right:5px;font-size:12px}
@@ -74,7 +74,7 @@ footer{text-align:center;color:var(--sub);font-size:12px;padding:30px 16px}
   <div id="notice"></div>
   <div id="list"></div>
 </main>
-<footer>個人が運営する非公式の攻略まとめです。任天堂株式会社とは関係ありません。<br>記載内容はアップデートで変わることがあります。出典を確認してください。</footer>
+<footer>個人が運営する非公式の攻略まとめです。任天堂株式会社とは関係ありません。<br>記載内容はアップデートで変わることがあります。出典を確認してください。<br>表示の版: 6</footer>
 <button id="fab" class="primary" hidden>＋ 追加</button>
 
 <dialog id="view"></dialog>
@@ -336,25 +336,35 @@ function openView(p) {
     renderBody(p.body),
     ...p.images.map(i => el('figure', {}, el('img', {src: imgSrc(i.path), alt: i.credit || p.title}),
       el('figcaption', {}, i.credit ? '画像: ' + i.credit + ' ' : '', i.sourceUrl ? link(i.sourceUrl, '引用元') : null))),
-    ...p.links.flatMap(u => [p.quotes?.includes(u) ? el('h4', {textContent: '↪ 引用されているポスト'}) : null, renderLink(u)]).filter(Boolean),
+    ...[...p.links, ...xUrls(p).filter(u => !p.links.some(l => xId(l) === xId(u)))].flatMap(u => [p.quotes?.includes(u) ? el('h4', {textContent: '↪ 引用されているポスト'}) : null, renderLink(u)]).filter(Boolean),
     p.sources.length ? el('h3', {textContent: '出典'}) : '',
     el('ul', {}, ...p.sources.map(s => el('li', {}, link(s.url, s.title || s.url), s.title ? el('div', {className: 'meta', textContent: s.url}) : null, s.checked ? null : el('span', {className: 'badge warn', textContent: '未確認'})))),
     el('div', {className: 'meta', textContent: '更新日: ' + (p.updatedAt ? new Date(p.updatedAt).toLocaleDateString('ja-JP') : '-')}));
   v.showModal(); v.scrollTop = 0;
 }
-// Xポストだけの記事は、見出しではなくポスト本体を一覧に表示する
-const isXPost = p => !p.body.trim() && !p.images.length && p.links.length > 0 && p.links.every(u => parseLink(u).type === 'x');
+// XポストのURLがリンク・出典・本文のどこにあっても、一覧にポスト本体を表示する
+function xUrls(p) {
+  const found = new Map();
+  for (const u of [...p.links, ...p.sources.map(s => s.url), ...(p.body.match(/https?:\/\/[^\s<>"'）」、。|)\]]+/g) || [])]) {
+    const url = safeUrl(u), id = url && xId(url);
+    if (id && !found.has(id)) found.set(id, url);
+  }
+  return [...found.values()];
+}
+const xEmbeds = (p, urls) => urls.flatMap(u => [p.quotes?.includes(u) ? el('div', {className: 'meta', textContent: '↪ 引用されているポスト'}) : null, renderLink(u)]).filter(Boolean);
+const pictures = p => p.images.map(i => el('img', {src: imgSrc(i.path), alt: i.credit || p.title, loading: 'lazy'}));
 function makeCard(p) {
-  if (isXPost(p)) {
+  const x = xUrls(p);
+  if (x.length) {
     const more = el('button', {type: 'button', textContent: cfg.edit ? '詳細・編集' : '詳細'});
     more.onclick = () => openView(p);
-    return el('div', {className: 'card xcard'},
-      ...p.links.flatMap(u => [p.quotes?.includes(u) ? el('div', {className: 'meta', textContent: '↪ 引用されているポスト'}) : null, renderLink(u)]).filter(Boolean),
+    const hasMemo = p.body.replace(/https?:\/\/\S+/g, '').trim() || p.images.length;   // 自分で書き足した記事だけ見出しを付ける
+    return el('div', {className: 'card xcard'}, hasMemo ? el('h2', {textContent: p.title}) : null, ...xEmbeds(p, x), ...pictures(p),
       el('div', {className: 'row', style: 'justify-content:space-between'}, el('div', {className: 'meta'}, ...badges(p)), more));
   }
   const yt = p.links.map(parseLink).find(k => k.type === 'yt');
-  const thumb = p.images[0] ? imgSrc(p.images[0].path) : yt ? `https://i.ytimg.com/vi/${yt.id}/mqdefault.jpg` : '';
-  const card = el('button', {className: 'card'}, thumb ? el('img', {src: thumb, alt: '', loading: 'lazy'}) : null,
+  const thumbs = p.images.length ? pictures(p) : yt ? [el('img', {src: `https://i.ytimg.com/vi/${yt.id}/mqdefault.jpg`, alt: '', loading: 'lazy'})] : [];
+  const card = el('button', {className: 'card'}, ...thumbs,
     el('h2', {textContent: p.title}), el('div', {className: 'meta'}, ...badges(p)), el('div', {className: 'meta', textContent: p.tags.map(t => '#' + t).join(' ')}));
   card.onclick = () => openView(p);
   return card;
