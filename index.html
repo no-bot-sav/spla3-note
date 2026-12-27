@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src 'self' https://api.github.com; frame-src https://platform.twitter.com https://www.youtube-nocookie.com; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' https: data: blob:; media-src https://video.twimg.com; connect-src 'self' https://api.github.com; frame-src https://platform.twitter.com https://www.youtube-nocookie.com; object-src 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#14121f">
 <title>スプラ3 攻略ノート</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -54,6 +55,15 @@ iframe{border:0;width:100%;border-radius:8px}
 #notice{color:var(--sub);font-size:14px;margin:8px 0}
 #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#000e;border:1px solid var(--line);border-radius:10px;padding:10px 16px;width:max-content;max-width:90vw;margin:0}
 details{margin:12px 0}summary{cursor:pointer;color:var(--sub)}
+.strip{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.strip button{position:relative;width:72px;height:72px;padding:0;overflow:hidden;background:#000}
+.strip img{width:100%;height:100%;object-fit:cover;margin:0;border-radius:0}.strip span{position:absolute;right:3px;bottom:3px;background:#000b;border-radius:6px;padding:0 5px;font-size:12px}
+#zoom{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;padding:0;border:0;border-radius:0;background:#000}
+#zoom[open]{display:flex;flex-direction:column}
+.zbar{display:flex;gap:10px;justify-content:flex-end;align-items:center;padding:10px}
+#stage{flex:1;min-height:0;overflow:auto;display:flex}
+#stage>*{margin:auto;max-width:100%;max-height:100%;object-fit:contain}
+#stage video{width:100%;height:100%}
+#stage.actual>img{max-width:none;max-height:none;cursor:zoom-out}#stage>img{cursor:zoom-in}
 [hidden]{display:none!important}
 footer{text-align:center;color:var(--sub);font-size:12px;padding:30px 16px}
 </style>
@@ -69,7 +79,7 @@ footer{text-align:center;color:var(--sub);font-size:12px;padding:30px 16px}
   <div id="notice"></div>
   <div id="list"></div>
 </main>
-<footer>個人が運営する非公式の攻略まとめです。任天堂株式会社とは関係ありません。<br>記載内容はアップデートで変わることがあります。出典を確認してください。<br>表示の版: 7</footer>
+<footer>個人が運営する非公式の攻略まとめです。任天堂株式会社とは関係ありません。<br>記載内容はアップデートで変わることがあります。出典を確認してください。<br>表示の版: 8</footer>
 <div id="fabs"><button id="xFab" hidden>📋 Xを貼る</button><button id="fab" class="primary" hidden>＋ 追加</button></div>
 
 <dialog id="view"></dialog>
@@ -121,6 +131,10 @@ footer{text-align:center;color:var(--sub);font-size:12px;padding:30px 16px}
   <label>トークンを使わない場合・バックアップ</label>
   <div class="row"><button id="exportBtn">data.json を書き出す</button><button id="discardBtn" class="danger">下書きを全部捨てる</button></div>
 </dialog>
+<dialog id="zoom">
+  <div class="zbar"><button type="button" id="zPrev">‹ 前</button><span id="zPos"></span><button type="button" id="zNext">次 ›</button><button type="button" data-close>閉じる</button></div>
+  <div id="stage"></div>
+</dialog>
 <p id="toast" role="status" hidden></p>
 
 <script>
@@ -151,6 +165,7 @@ let draftImages = [], editingId = null, draftQuotes = [];
 /* ---------- 安全のための整形 ---------- */
 const safeUrl = u => { try { const x = new URL(String(u).trim()); return ['http:', 'https:'].includes(x.protocol) ? x.href : ''; } catch { return ''; } };
 const safeImg = p => typeof p !== 'string' ? '' : /^images\/[\w.-]+$/.test(p) || /^data:image\/(jpeg|png|webp|gif);base64,[\w+/=]+$/.test(p) ? p : safeUrl(p);
+const twimg = u => /^https:\/\/(pbs|video)\.twimg\.com\/[\w\-./?=&%]+$/.test(u || '');   // Xの画像・動画の置き場だけ許可
 const str = v => typeof v === 'string' ? v : '';
 const arr = v => Array.isArray(v) ? v : [];
 const clean = p => ({
@@ -160,6 +175,7 @@ const clean = p => ({
   links: arr(p.links).map(safeUrl).filter(Boolean),
   ...(arr(p.quotes).length && {quotes: arr(p.quotes).map(safeUrl).filter(Boolean)}),
   images: arr(p.images).filter(i => i && safeImg(i.path)).map(i => ({path: i.path, credit: str(i.credit), sourceUrl: safeUrl(i.sourceUrl)})),
+  ...(Array.isArray(p.media) && {media: p.media.filter(m => m && twimg(m.url)).map(m => ({type: m.type === 'video' ? 'video' : 'photo', url: m.url, ...(twimg(m.poster) && {poster: m.poster})}))}),
   updatedAt: str(p.updatedAt), ...(p.hold && {hold: true})
 });
 
@@ -334,6 +350,7 @@ function openView(p) {
   tools.append(close);
   v.replaceChildren(tools, el('h2', {textContent: p.title}), el('div', {className: 'meta'}, ...badges(p), ' ' + p.tags.map(t => '#' + t).join(' ')),
     renderBody(p.body),
+    mediaStrip(p) || '',
     ...p.images.map(i => el('figure', {}, el('img', {src: imgSrc(i.path), alt: i.credit || p.title}),
       el('figcaption', {}, i.credit ? '画像: ' + i.credit + ' ' : '', i.sourceUrl ? link(i.sourceUrl, '引用元') : null))),
     ...[...p.links, ...xUrls(p).filter(u => !p.links.some(l => xId(l) === xId(u)))].flatMap(u => [p.quotes?.includes(u) ? el('h4', {textContent: '↪ 引用されているポスト'}) : null, renderLink(u)]).filter(Boolean),
@@ -352,6 +369,33 @@ function xUrls(p) {
   return [...found.values()];
 }
 const xEmbeds = (p, urls) => urls.flatMap(u => [p.quotes?.includes(u) ? el('div', {className: 'meta', textContent: '↪ 引用されているポスト'}) : null, renderLink(u)]).filter(Boolean);
+// Xの画像・動画の小さな一覧。押すとツール内で拡大する
+const mediaStrip = p => !p.media?.length ? null : el('div', {className: 'strip'}, ...p.media.map((m, i) => {
+  const thumb = m.type === 'video' ? m.poster : m.url.replace(/name=\w+/, 'name=small');
+  const b = el('button', {type: 'button', ariaLabel: m.type === 'video' ? '動画を拡大再生' : '画像を拡大'},
+    thumb ? el('img', {src: thumb, alt: '', loading: 'lazy'}) : null, el('span', {textContent: m.type === 'video' ? '▶' : '🔍'}));
+  b.onclick = () => openZoom(p.media, i);
+  return b;
+}));
+let zoomList = [], zoomAt = 0;
+function showZoom() {
+  const m = zoomList[zoomAt], stage = $('#stage');
+  stage.classList.remove('actual');
+  if (m.type === 'video') {
+    const v = el('video', {src: m.url, controls: true, autoplay: true, playsInline: true, loop: false});
+    if (m.poster) v.poster = m.poster;
+    v.onerror = () => toast('この動画はここで再生できません。元のポストをXで開いてください', 6000);
+    stage.replaceChildren(v);
+  } else {
+    const img = el('img', {src: m.url, alt: '拡大画像'});
+    img.onclick = () => stage.classList.toggle('actual');   // 押すたびに全体表示と原寸を切り替え
+    stage.replaceChildren(img);
+  }
+  $('#zPos').textContent = zoomList.length > 1 ? `${zoomAt + 1} / ${zoomList.length}` : '';
+  $('#zPrev').hidden = $('#zNext').hidden = zoomList.length < 2;
+}
+function openZoom(list, i) { zoomList = list; zoomAt = i; showZoom(); $('#zoom').showModal(); }
+const moveZoom = d => { zoomAt = (zoomAt + d + zoomList.length) % zoomList.length; showZoom(); };
 const pictures = p => p.images.map(i => el('img', {src: imgSrc(i.path), alt: i.credit || p.title, loading: 'lazy'}));
 function makeCard(p) {
   const x = xUrls(p);
@@ -359,7 +403,7 @@ function makeCard(p) {
     const more = el('button', {type: 'button', textContent: cfg.edit ? '詳細・編集' : '詳細'});
     more.onclick = () => openView(p);
     const hasMemo = p.body.replace(/https?:\/\/\S+/g, '').trim() || p.images.length;   // 自分で書き足した記事だけ見出しを付ける
-    return el('div', {className: 'card xcard'}, hasMemo ? el('h2', {textContent: p.title}) : null, ...xEmbeds(p, x), ...pictures(p),
+    return el('div', {className: 'card xcard'}, hasMemo ? el('h2', {textContent: p.title}) : null, ...xEmbeds(p, x), mediaStrip(p), ...pictures(p),
       el('div', {className: 'row', style: 'justify-content:space-between'}, el('div', {className: 'meta'}, ...badges(p)), more));
   }
   const yt = p.links.map(parseLink).find(k => k.type === 'yt');
@@ -617,6 +661,9 @@ $('#exportBtn').onclick = exportJson;
 $('#discardBtn').onclick = () => { if (confirm('この端末の未公開の下書きをすべて捨てますか？')) { pending = {}; store.set('pending', pending); render(); } };
 $('#publishBtn').onclick = () => canPush() ? publish() : exportJson();
 $('#fab').onclick = () => openEdit(null);
+$('#zPrev').onclick = () => moveZoom(-1); $('#zNext').onclick = () => moveZoom(1);
+$('#zoom').onclose = () => $('#stage').replaceChildren();   // 閉じたら動画を止める
+$('#zoom').onkeydown = e => { if (e.target.tagName !== 'VIDEO' && zoomList.length > 1) { if (e.key === 'ArrowLeft') moveZoom(-1); if (e.key === 'ArrowRight') moveZoom(1); } };
 $('#q').oninput = render;
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
 $('#fCat').replaceChildren(...CATS.map(c => el('option', {value: c, textContent: c})));
