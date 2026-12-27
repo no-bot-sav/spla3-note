@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "posts": [
+    {
+      "id": "sample-1",
+      "title": "【サンプル】記事の書き方（編集モードで削除できます）",
+      "category": "その他",
+      "tags": ["サンプル"],
+      "author": "self",
+      "body": "## 見出しは行頭に ## を付けます\n- 箇条書きは行頭に - を付けます\n本文中のURLは自動でリンクになります。\n\n出典・画像・XポストやYouTubeは、下の専用欄に追加します。",
+      "sources": [{ "title": "Splatoon 3 公式サイト", "url": "https://www.nintendo.co.jp/switch/av5ja/index.html", "checked": false }],
+      "links": [],
+      "images": [],
+      "updatedAt": "2026-12-27T00:00:00.000Z"
+    }
+  ]
+}

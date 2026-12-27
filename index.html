@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src 'self' https://api.github.com; frame-src https://platform.twitter.com https://www.youtube-nocookie.com; object-src 'none'; base-uri 'none'">
+<meta name="theme-color" content="#14121f">
+<title>スプラ3 攻略ノート</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#14121f;--card:#1f1c2e;--line:#37324d;--text:#f3f1fa;--sub:#aaa4c2;--ink:#d7f531;--ink2:#8b6cff;--bad:#ff6b81}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.7 system-ui,"Hiragino Kaku Gothic ProN","Yu Gothic UI",sans-serif;padding-bottom:90px}
+header,main{max-width:1080px;margin:0 auto;padding:14px 16px}
+header{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+h1{font-size:22px;margin:0}h1 span{color:var(--ink)}
+a{color:var(--ink);word-break:break-all}
+button,input,select,textarea{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+button{cursor:pointer}
+button.primary{background:var(--ink);border-color:var(--ink);color:#14121f;font-weight:700}
+button.danger{color:var(--bad)}
+input,select,textarea{width:100%;font-size:16px}
+input[type=checkbox]{width:auto}
+label{display:block;margin:12px 0 4px;color:var(--sub);font-size:14px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:10px 0}
+.chips button{white-space:nowrap;border-radius:99px;padding:4px 14px}
+.chips button[aria-pressed=true]{background:var(--ink2);border-color:var(--ink2)}
+#list{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));margin-top:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;cursor:pointer;overflow:hidden;text-align:left;display:block;width:100%}
+.card img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px}
+.card h2{font-size:17px;margin:6px 0}
+.meta{color:var(--sub);font-size:13px}
+.badge{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:0 7px;margin-right:5px;font-size:12px}
+.badge.warn{color:#ffc857;border-color:#ffc857}
+.badge.draft{background:var(--bad);border-color:var(--bad);color:#14121f}
+dialog{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:16px;width:min(720px,96vw);max-height:92dvh;padding:18px}
+dialog::backdrop{background:#000a}
+.body h3{border-left:5px solid var(--ink);padding-left:8px;font-size:17px}
+.body p{margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+figure{margin:12px 0}figure img{max-width:100%;border-radius:8px}figcaption{font-size:12px;color:var(--sub)}
+iframe{border:0;width:100%;border-radius:8px}
+.yt{position:relative;padding:0;border:0;background:none;width:100%;display:block}
+.yt img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px}
+.yt span{position:absolute;inset:0;margin:auto;width:64px;height:44px;background:#000c;border-radius:12px;display:grid;place-items:center}
+.sub-item{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;display:grid;gap:6px}
+#fab{position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));box-shadow:0 4px 18px #000a;border-radius:99px;padding:14px 22px}
+#notice{color:var(--sub);font-size:14px;margin:8px 0}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#000e;border:1px solid var(--line);border-radius:10px;padding:10px 16px;width:max-content;max-width:90vw;margin:0}
+details{margin:12px 0}summary{cursor:pointer;color:var(--sub)}
+[hidden]{display:none!important}
+footer{text-align:center;color:var(--sub);font-size:12px;padding:30px 16px}
+</style>
+</head>
+<body>
+<header>
+  <h1>スプラ3 <span>攻略ノート</span></h1>
+  <div class="row"><button id="publishBtn" class="primary" hidden></button><button id="settingsBtn">⚙ 設定</button></div>
+</header>
+<main>
+  <input id="q" type="search" placeholder="キーワード検索（ブキ名・ステージ名・タグ）" aria-label="検索">
+  <div class="chips" id="cats"></div>
+  <div id="notice"></div>
+  <div id="list"></div>
+</main>
+<footer>個人が運営する非公式の攻略まとめです。任天堂株式会社とは関係ありません。<br>記載内容はアップデートで変わることがあります。出典を確認してください。</footer>
+<button id="fab" class="primary" hidden>＋ 追加</button>
+
+<dialog id="view"></dialog>
+
+<dialog id="edit">
+  <form id="form">
+    <div class="row" style="justify-content:space-between"><strong id="editTitle">記事を追加</strong><button type="button" data-close>閉じる</button></div>
+    <details id="aiBox">
+      <summary>ChatGPTの回答を取り込む</summary>
+      <button type="button" id="copyPrompt">① 依頼文をコピー</button>
+      <label for="aiText">② ChatGPTの回答（コードブロックごと）を貼り付け</label>
+      <textarea id="aiText" rows="4"></textarea>
+      <button type="button" id="aiApply">③ 入力欄に反映</button>
+    </details>
+    <label for="fTitle">タイトル</label><input id="fTitle" required maxlength="120">
+    <div class="row" style="flex-wrap:nowrap">
+      <div style="flex:1"><label for="fCat">カテゴリ</label><select id="fCat"></select></div>
+      <div style="flex:1"><label for="fAuthor">書いた人</label><select id="fAuthor"><option value="self">自分</option><option value="chatgpt">ChatGPTまとめ</option><option value="quote">紹介・引用</option></select></div>
+    </div>
+    <label for="fTags">タグ（スペース区切り）</label><input id="fTags" placeholder="シューター ガチエリア">
+    <label for="fBody">本文（## 見出し、- 箇条書き）</label><textarea id="fBody" rows="10"></textarea>
+    <label>出典サイト</label><div id="sources"></div><button type="button" id="addSource">＋ 出典</button>
+    <label for="fLinks">Xポスト・YouTube・その他のリンク（1行に1つ）</label>
+    <textarea id="fLinks" rows="3" placeholder="https://..."></textarea>
+    <button type="button" id="pasteBtn">📋 コピーしたURLを貼り付け</button>
+    <label for="fFile">画像（自分で撮ったスクショなど）</label><input id="fFile" type="file" accept="image/*" multiple>
+    <div id="images"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="primary" id="saveBtn">保存する</button></div>
+  </form>
+</dialog>
+
+<dialog id="settings">
+  <div class="row" style="justify-content:space-between"><strong>設定</strong><button data-close>閉じる</button></div>
+  <label><input type="checkbox" id="sEdit"> 編集モード（この端末に追加・編集ボタンを出す）</label>
+  <label for="sOwner">GitHubユーザー名</label><input id="sOwner" autocapitalize="off">
+  <label for="sRepo">リポジトリ名</label><input id="sRepo" autocapitalize="off">
+  <label for="sBranch">ブランチ名</label><input id="sBranch" autocapitalize="off" placeholder="main">
+  <label for="sToken">アクセストークン（この端末にだけ保存）</label><input id="sToken" type="password" autocomplete="off">
+  <p class="meta">トークンは、このリポジトリ1つだけを対象に「Contents: Read and write」権限で作ってください。共用の端末には保存しないでください。</p>
+  <div class="row"><button id="sSave" class="primary">保存</button><button id="sClearToken" class="danger">トークンを削除</button></div>
+  <label>トークンを使わない場合・バックアップ</label>
+  <div class="row"><button id="exportBtn">data.json を書き出す</button><button id="discardBtn" class="danger">下書きを全部捨てる</button></div>
+</dialog>
+<p id="toast" role="status" hidden></p>
+
+<script>
+'use strict';
+const CATS = ['ナワバリ','ガチエリア','ガチヤグラ','ガチホコ','ガチアサリ','サーモンラン','ブキ','ステージ','ギア','立ち回り','その他'];
+const AUTHORS = {self:'自分', chatgpt:'ChatGPTまとめ', quote:'紹介・引用'};
+const $ = s => document.querySelector(s);
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter(k => k != null && k !== false)); return n; };
+
+// localStorage は使えない環境があるので必ず包む
+const mem = {};
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('spla3:' + k); return v == null ? (k in mem ? mem[k] : d) : JSON.parse(v); } catch { return k in mem ? mem[k] : d; } },
+  set(k, v) { mem[k] = v; try { localStorage.setItem('spla3:' + k, JSON.stringify(v)); return true; } catch { return false; } }
+};
+
+const guessRepo = () => {
+  const m = location.hostname.match(/^([^.]+)\.github\.io$/);
+  if (!m) return {owner: '', repo: ''};
+  return {owner: m[1], repo: location.pathname.split('/').filter(Boolean)[0] || location.hostname};
+};
+let cfg = Object.assign({...guessRepo(), branch: 'main', token: '', edit: false}, store.get('cfg', {}));
+let pending = store.get('pending', {});   // id -> 記事 または {deleted:true}
+let remote = [];
+let cat = 'すべて';
+let draftImages = [], editingId = null;
+
+/* ---------- 安全のための整形 ---------- */
+const safeUrl = u => { try { const x = new URL(String(u).trim()); return ['http:', 'https:'].includes(x.protocol) ? x.href : ''; } catch { return ''; } };
+const safeImg = p => typeof p !== 'string' ? '' : /^images\/[\w.-]+$/.test(p) || /^data:image\/(jpeg|png|webp|gif);base64,[\w+/=]+$/.test(p) ? p : safeUrl(p);
+const str = v => typeof v === 'string' ? v : '';
+const arr = v => Array.isArray(v) ? v : [];
+const clean = p => ({
+  id: str(p.id), title: str(p.title) || '(無題)', category: CATS.includes(p.category) ? p.category : 'その他',
+  tags: arr(p.tags).map(String), author: AUTHORS[p.author] ? p.author : 'self', body: str(p.body),
+  sources: arr(p.sources).filter(s => s && safeUrl(s.url)).map(s => ({url: safeUrl(s.url), title: str(s.title), checked: !!s.checked})),
+  links: arr(p.links).map(safeUrl).filter(Boolean),
+  images: arr(p.images).filter(i => i && safeImg(i.path)).map(i => ({path: i.path, credit: str(i.credit), sourceUrl: safeUrl(i.sourceUrl)})),
+  updatedAt: str(p.updatedAt)
+});
+
+/* ---------- 読み込みとGitHub保存 ---------- */
+const canPush = () => !!(cfg.token && cfg.owner && cfg.repo);
+async function gh(path, opt = {}, raw = false) {
+  const url = `https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/${path}`;
+  const q = !opt.method && cfg.branch ? '?ref=' + encodeURIComponent(cfg.branch) : '';
+  const r = await fetch(url + q, {...opt, cache: 'no-store', headers: {Authorization: 'Bearer ' + cfg.token, Accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json'}});
+  if (!r.ok) {
+    const e = new Error({401: 'トークンが無効か期限切れです', 403: 'トークンの権限が足りないか、回数制限中です', 404: 'ユーザー名・リポジトリ名・ブランチ・権限を確認してください'}[r.status] || 'GitHubエラー ' + r.status);
+    e.status = r.status; throw e;
+  }
+  return r.json();
+}
+const b64 = text => { const b = new TextEncoder().encode(text); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
+const unb64 = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0)));
+
+async function fetchRemote() {
+  if (canPush()) {
+    const f = await gh('data.json');
+    const data = f.content ? JSON.parse(unb64(f.content)) : await gh('data.json', {}, true); // 1MB超は本文を別取得
+    return {posts: arr(data.posts), sha: f.sha};
+  }
+  const r = await fetch('data.json?t=' + Date.now(), {cache: 'no-store'});
+  if (!r.ok) throw new Error('data.json を読み込めません');
+  return {posts: arr((await r.json()).posts)};
+}
+const merge = (posts, ops) => {
+  const map = new Map(posts.map(p => [p.id, p]));
+  for (const [id, op] of Object.entries(ops)) op.deleted ? map.delete(id) : map.set(id, op);
+  return [...map.values()];
+};
+const allPosts = () => merge(remote, pending).map(clean).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+const toJson = posts => JSON.stringify({version: 1, posts}, null, 2) + '\n';
+
+let busy = false;
+async function publish() {
+  if (busy || !canPush() || !Object.keys(pending).length) return;
+  busy = true; render(); toast('GitHubに保存中…');
+  const sent = JSON.parse(JSON.stringify(pending));
+  try {
+    const ops = JSON.parse(JSON.stringify(sent));
+    for (const p of Object.values(ops)) for (const [i, img] of (p.images || []).entries()) {
+      const m = /^data:image\/jpeg;base64,(.+)$/.exec(img.path);
+      if (!m) continue;
+      const name = `images/${p.id}-${Date.now().toString(36)}-${i}.jpg`;
+      await gh(name, {method: 'PUT', body: JSON.stringify({message: '画像を追加', content: m[1], ...(cfg.branch && {branch: cfg.branch})})});
+      img.path = name; img.preview = m[0];
+    }
+    const previews = {};
+    for (const p of Object.values(ops)) for (const img of p.images || []) if (img.preview) { previews[img.path] = img.preview; delete img.preview; }
+    for (let t = 0; ; t++) {
+      const latest = await fetchRemote();           // 最新版に自分の変更だけを重ねる
+      const posts = merge(latest.posts, ops);
+      try {
+        await gh('data.json', {method: 'PUT', body: JSON.stringify({message: '攻略ノートを更新', content: b64(toJson(posts)), sha: latest.sha, ...(cfg.branch && {branch: cfg.branch})})});
+        remote = posts; break;
+      } catch (e) { if (t >= 2 || ![409, 422].includes(e.status)) throw e; }
+    }
+    for (const id in sent) if (JSON.stringify(pending[id]) === JSON.stringify(sent[id])) delete pending[id];
+    store.set('pending', pending); Object.assign(localPreview, previews);
+    toast('保存しました。公開ページへの反映は数分かかることがあります');
+  } catch (e) { toast('保存できませんでした：' + e.message + '（下書きは残っています）', 7000); }
+  busy = false; render();
+}
+const localPreview = {};   // 公開反映前の画像をこの画面で表示する
+const imgSrc = p => localPreview[p] || safeImg(p);
+
+/* ---------- 表示 ---------- */
+let toastTimer;
+function toast(msg, ms = 3500) {
+  const t = $('#toast'); (document.querySelector('dialog[open]') || document.body).append(t);
+  t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, ms);
+}
+const parseLink = u => {
+  const x = new URL(u), h = x.hostname.replace(/^(www|m|mobile)\./, '');
+  let id;
+  if (h === 'youtu.be') id = x.pathname.slice(1);
+  else if (h === 'youtube.com') id = x.searchParams.get('v') || (x.pathname.match(/^\/(?:shorts|live|embed)\/([^/]+)/) || [])[1];
+  if (id && /^[\w-]{11}$/.test(id)) return {type: 'yt', id};
+  if (h === 'x.com' || h === 'twitter.com') { const m = x.pathname.match(/\/status\/(\d+)/); if (m) return {type: 'x', id: m[1]}; }
+  return {type: 'web'};
+};
+const link = (url, text) => el('a', {href: url, textContent: text || url, target: '_blank', rel: 'noopener noreferrer'});
+const linkify = line => line.split(/(https?:\/\/[^\s<>"'）」、。]+)/).map((s, i) => i % 2 && safeUrl(s) ? link(safeUrl(s), s) : s);
+function renderBody(text) {
+  const box = el('div', {className: 'body'});
+  let ul = null;
+  for (const line of text.split('\n')) {
+    if (/^[-・] ?/.test(line)) { if (!ul) box.append(ul = el('ul')); ul.append(el('li', {}, ...linkify(line.replace(/^[-・] ?/, '')))); continue; }
+    ul = null;
+    if (/^#{1,3} /.test(line)) box.append(el('h3', {textContent: line.replace(/^#+ /, '')}));
+    else if (line.trim()) box.append(el('p', {}, ...linkify(line)));
+  }
+  return box;
+}
+function renderLink(u) {
+  const k = parseLink(u), wrap = el('div', {style: 'margin:12px 0'});
+  if (k.type === 'yt') {
+    const b = el('button', {type: 'button', className: 'yt', ariaLabel: 'YouTube動画を再生'},
+      el('img', {src: `https://i.ytimg.com/vi/${k.id}/hqdefault.jpg`, alt: '', loading: 'lazy'}), el('span', {textContent: '▶'}));
+    b.onclick = () => b.replaceWith(el('iframe', {src: `https://www.youtube-nocookie.com/embed/${k.id}?autoplay=1`, style: 'aspect-ratio:16/9', allow: 'autoplay; encrypted-media; picture-in-picture', allowFullscreen: true, referrerPolicy: 'strict-origin-when-cross-origin', title: 'YouTube'}));
+    wrap.append(b);
+  } else if (k.type === 'x') {
+    const b = el('button', {type: 'button', textContent: 'Xのポストをここに表示'});
+    b.onclick = () => b.replaceWith(el('iframe', {src: `https://platform.twitter.com/embed/Tweet.html?id=${k.id}&theme=dark`, height: 520, title: 'Xのポスト'}));
+    wrap.append(b);
+  }
+  wrap.append(el('div', {}, '🔗 ', link(u)));
+  return wrap;
+}
+const badges = p => [
+  el('span', {className: 'badge', textContent: p.category}),
+  p.author !== 'self' && el('span', {className: 'badge', textContent: AUTHORS[p.author]}),
+  p.author === 'chatgpt' && !(p.sources.length && p.sources.every(s => s.checked)) && el('span', {className: 'badge warn', textContent: '出典未確認'}),
+  pending[p.id] && el('span', {className: 'badge draft', textContent: '未公開'})
+];
+function openView(p) {
+  const v = $('#view');
+  const close = el('button', {textContent: '閉じる'}); close.onclick = () => v.close();
+  const tools = el('div', {className: 'row', style: 'justify-content:flex-end'});
+  if (cfg.edit) {
+    const ed = el('button', {textContent: '編集'}), del = el('button', {textContent: '削除', className: 'danger'});
+    ed.onclick = () => { v.close(); openEdit(p); };
+    del.onclick = () => {
+      if (!confirm(`「${p.title}」を削除しますか？`)) return;
+      pending[p.id] = {deleted: true}; store.set('pending', pending); v.close(); render(); publish();
+    };
+    tools.append(ed, del);
+  }
+  tools.append(close);
+  v.replaceChildren(tools, el('h2', {textContent: p.title}), el('div', {className: 'meta'}, ...badges(p), ' ' + p.tags.map(t => '#' + t).join(' ')),
+    renderBody(p.body),
+    ...p.images.map(i => el('figure', {}, el('img', {src: imgSrc(i.path), alt: i.credit || p.title}),
+      el('figcaption', {}, i.credit ? '画像: ' + i.credit + ' ' : '', i.sourceUrl ? link(i.sourceUrl, '引用元') : null))),
+    ...p.links.map(renderLink),
+    p.sources.length ? el('h3', {textContent: '出典'}) : '',
+    el('ul', {}, ...p.sources.map(s => el('li', {}, link(s.url, s.title || s.url), s.title ? el('div', {className: 'meta', textContent: s.url}) : null, s.checked ? null : el('span', {className: 'badge warn', textContent: '未確認'})))),
+    el('div', {className: 'meta', textContent: '更新日: ' + (p.updatedAt ? new Date(p.updatedAt).toLocaleDateString('ja-JP') : '-')}));
+  v.showModal(); v.scrollTop = 0;
+}
+function render() {
+  const posts = allPosts(), words = $('#q').value.toLowerCase().split(/\s+/).filter(Boolean);
+  $('#cats').replaceChildren(...['すべて', ...CATS].map(c => {
+    const b = el('button', {textContent: c, ariaPressed: String(c === cat)}); b.onclick = () => { cat = c; render(); }; return b;
+  }));
+  const shown = posts.filter(p => (cat === 'すべて' || p.category === cat) && words.every(w => [p.title, p.body, p.category, ...p.tags].join(' ').toLowerCase().includes(w)));
+  $('#list').replaceChildren(...shown.map(p => {
+    const yt = p.links.map(parseLink).find(k => k.type === 'yt');
+    const thumb = p.images[0] ? imgSrc(p.images[0].path) : yt ? `https://i.ytimg.com/vi/${yt.id}/mqdefault.jpg` : '';
+    const card = el('button', {className: 'card'}, thumb ? el('img', {src: thumb, alt: '', loading: 'lazy'}) : null,
+      el('h2', {textContent: p.title}), el('div', {className: 'meta'}, ...badges(p)), el('div', {className: 'meta', textContent: p.tags.map(t => '#' + t).join(' ')}));
+    card.onclick = () => openView(p); return card;
+  }));
+  const n = Object.keys(pending).length;
+  $('#notice').textContent = shown.length ? '' : '該当する記事はまだありません。';
+  $('#fab').hidden = !cfg.edit;
+  const pb = $('#publishBtn'); pb.hidden = !(cfg.edit && n); pb.disabled = busy;
+  pb.textContent = canPush() ? `下書き${n}件を公開` : `下書き${n}件（書き出し）`;
+}
+
+/* ---------- 追加・編集 ---------- */
+function sourceRow(s = {}) {
+  const row = el('div', {className: 'sub-item'});
+  const url = el('input', {type: 'url', placeholder: '出典URL https://...', value: s.url || ''}), title = el('input', {placeholder: 'サイト名・記事名', value: s.title || ''});
+  const chk = el('input', {type: 'checkbox', checked: !!s.checked}), open = el('button', {type: 'button', textContent: '開いて確認'}), rm = el('button', {type: 'button', textContent: '外す', className: 'danger'});
+  open.onclick = () => { const u = safeUrl(url.value); u ? window.open(u, '_blank', 'noopener') : toast('URLを入力してください'); };
+  url.oninput = () => chk.checked = false; rm.onclick = () => row.remove();
+  row.append(url, title, el('div', {className: 'row'}, el('label', {style: 'margin:0'}, chk, ' 内容を確認した'), open, rm));
+  row.read = () => ({url: url.value.trim(), title: title.value.trim(), checked: chk.checked});
+  $('#sources').append(row);
+}
+function renderImages() {
+  $('#images').replaceChildren(...draftImages.map((img, i) => {
+    const credit = el('input', {placeholder: '撮影者・権利表記（例: 自分で撮影）', value: img.credit}), src = el('input', {type: 'url', placeholder: '引用元URL（他サイトの場合）', value: img.sourceUrl});
+    credit.oninput = () => img.credit = credit.value; src.oninput = () => img.sourceUrl = src.value;
+    const rm = el('button', {type: 'button', textContent: '画像を外す', className: 'danger'}); rm.onclick = () => { draftImages.splice(i, 1); renderImages(); };
+    return el('div', {className: 'sub-item'}, el('img', {src: imgSrc(img.path), alt: '', style: 'max-width:200px'}), credit, src, rm);
+  }));
+}
+function openEdit(p, isNew = false) {
+  editingId = p && !isNew ? p.id : null;
+  const d = clean(p || {category: CATS.includes(cat) ? cat : 'その他'});
+  if (!p || (isNew && !p.title)) d.title = '';
+  $('#form').reset(); $('#sources').replaceChildren();
+  $('#editTitle').textContent = editingId ? '記事を編集' : '記事を追加';
+  $('#fTitle').value = d.title; $('#fCat').value = d.category; $('#fAuthor').value = d.author;
+  $('#fTags').value = d.tags.join(' '); $('#fBody').value = d.body; $('#fLinks').value = d.links.join('\n');
+  d.sources.forEach(sourceRow); draftImages = d.images.map(i => ({...i})); renderImages();
+  $('#edit').showModal(); $('#edit').scrollTop = 0;
+}
+$('#form').onsubmit = e => {
+  e.preventDefault();
+  const lines = $('#fLinks').value.split('\n').map(s => s.trim()).filter(Boolean);
+  const sources = [...$('#sources').children].map(r => r.read()).filter(s => s.url);
+  if (lines.some(l => !safeUrl(l)) || sources.some(s => !safeUrl(s.url))) return toast('URLは http:// か https:// で始めてください');
+  const post = clean({
+    id: editingId || 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    title: $('#fTitle').value.trim(), category: $('#fCat').value, author: $('#fAuthor').value,
+    tags: $('#fTags').value.split(/[\s　,、#]+/).filter(Boolean), body: $('#fBody').value,
+    sources, links: lines, images: draftImages, updatedAt: new Date().toISOString()
+  });
+  const next = {...pending, [post.id]: post};
+  if (!store.set('pending', next)) { pending = next; toast('端末の保存容量を超えました。閉じる前に公開か書き出しをしてください', 7000); }
+  else pending = next;
+  $('#edit').close(); render();
+  canPush() ? publish() : toast('下書きを保存しました（まだ公開されていません）');
+};
+async function shrink(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    const k = Math.min(1, 1280 / Math.max(img.width, img.height));
+    const c = el('canvas', {width: Math.round(img.width * k), height: Math.round(img.height * k)});
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', .82);   // 再圧縮で撮影情報(EXIF)も消える
+  } finally { URL.revokeObjectURL(url); }
+}
+$('#fFile').onchange = async e => {
+  for (const f of e.target.files) try { draftImages.push({path: await shrink(f), credit: '', sourceUrl: ''}); } catch { toast('この画像は読み込めませんでした'); }
+  e.target.value = ''; renderImages();
+};
+$('#addSource').onclick = () => sourceRow();
+$('#pasteBtn').onclick = async () => {
+  try {
+    const u = safeUrl((await navigator.clipboard.readText()).trim());
+    if (!u) return toast('コピー内容がURLではありません');
+    $('#fLinks').value = [$('#fLinks').value.trim(), u].filter(Boolean).join('\n');
+  } catch { toast('貼り付けを許可できないため、入力欄に長押しで貼り付けてください'); }
+};
+
+/* ---------- ChatGPT取り込み ---------- */
+const PROMPT = `スプラトゥーン3の「（ここに知りたい内容）」について、最新のウェブ情報を検索してまとめてください。
+次のJSONを1つのコードブロックで出力してください。
+{"title":"","category":"${CATS.join('か')}のどれか1つ","tags":[""],"body":"## 見出し\\n- 要点","sources":[{"title":"","url":""}]}
+条件: 自分の言葉でまとめ、サイトの文章を丸写ししない。sourcesには実際に参照したページのURLだけを書く。確認できないことは本文に「未確認」と書く。対象のバージョンや日付が分かれば本文に書く。`;
+$('#copyPrompt').onclick = async () => { try { await navigator.clipboard.writeText(PROMPT); toast('コピーしました'); } catch { $('#aiText').value = PROMPT; toast('下の欄の文をコピーしてください'); } };
+function parseAI(text) {
+  const a = text.indexOf('{'), b = text.lastIndexOf('}');
+  if (a >= 0 && b > a) try { const j = JSON.parse(text.slice(a, b + 1)); if (j.body || j.title) return j; } catch {}
+  const urls = [...new Set(text.match(/https?:\/\/[^\s<>"'）」、。\])]+/g) || [])];
+  return {title: (text.trim().split('\n')[0] || '').replace(/^#+ /, '').slice(0, 60), body: text.trim(), sources: urls.map(url => ({url}))};
+}
+function aiToPost(text) {
+  const j = parseAI(text);
+  return clean({...j, author: 'chatgpt', sources: arr(j.sources).map(s => ({...s, checked: false}))});
+}
+$('#aiApply').onclick = () => {
+  const t = $('#aiText').value; if (!t.trim()) return toast('回答を貼り付けてください');
+  const d = aiToPost(t);
+  $('#fTitle').value = d.title; $('#fCat').value = d.category; $('#fAuthor').value = 'chatgpt';
+  $('#fTags').value = d.tags.join(' '); $('#fBody').value = d.body;
+  $('#sources').replaceChildren(); d.sources.forEach(sourceRow); toast('反映しました。出典を開いて確認してください');
+};
+
+/* ---------- 外部からの取り込み（Tampermonkey・スマホの共有） ---------- */
+function intake() {
+  let data = null;
+  try {
+    if (location.hash.startsWith('#add=')) data = JSON.parse(decodeURIComponent(location.hash.slice(5)));
+    else {
+      const q = new URLSearchParams(location.search), all = [q.get('url'), q.get('text'), q.get('title')].filter(Boolean).join(' ');
+      const url = safeUrl((all.match(/https?:\/\/\S+/) || [])[0] || '');
+      if (url) data = {url, title: q.get('title') || ''};
+    }
+  } catch { toast('取り込みデータを読めませんでした'); }
+  if (!data) return;
+  history.replaceState(null, '', location.pathname);
+  cfg.edit = true; store.set('cfg', cfg);
+  let post;
+  if (data.ai) post = aiToPost(str(data.ai));
+  else {
+    const u = safeUrl(data.url), k = u ? parseLink(u).type : 'web';
+    post = clean({title: str(data.title), body: str(data.text), author: 'quote',
+      links: k === 'web' ? [] : [u], sources: u ? [{url: u, title: str(data.title)}] : []});
+    if (!data.title) post.title = '';
+  }
+  render(); document.querySelectorAll('dialog[open]').forEach(d => d.close()); openEdit(post, true);
+}
+
+/* ---------- 設定 ---------- */
+async function load() {
+  try { remote = (await fetchRemote()).posts; }
+  catch (e) {
+    try { remote = arr((await (await fetch('data.json?t=' + Date.now())).json()).posts); } catch {}
+    toast(e.message, 6000);
+  }
+  // 公開済みになった下書きを消す
+  for (const [id, op] of Object.entries(pending)) {
+    const r = remote.find(p => p.id === id);
+    if (op.deleted ? !r : r && JSON.stringify(clean(r)) === JSON.stringify(clean(op))) delete pending[id];
+  }
+  store.set('pending', pending); render();
+}
+$('#settingsBtn').onclick = () => {
+  $('#sEdit').checked = cfg.edit; $('#sOwner').value = cfg.owner; $('#sRepo').value = cfg.repo; $('#sBranch').value = cfg.branch; $('#sToken').value = cfg.token;
+  $('#settings').showModal();
+};
+$('#sSave').onclick = async () => {
+  cfg = {edit: $('#sEdit').checked, owner: $('#sOwner').value.trim(), repo: $('#sRepo').value.trim(), branch: $('#sBranch').value.trim(), token: $('#sToken').value.trim()};
+  store.set('cfg', cfg); $('#settings').close(); await load(); toast('設定を保存しました');
+};
+$('#sClearToken').onclick = () => { cfg.token = ''; $('#sToken').value = ''; store.set('cfg', cfg); render(); toast('この端末からトークンを削除しました'); };
+function exportJson() {
+  const a = el('a', {href: URL.createObjectURL(new Blob([toJson(allPosts())], {type: 'application/json'})), download: 'data.json'});
+  document.body.append(a); a.click(); a.remove();
+}
+$('#exportBtn').onclick = exportJson;
+$('#discardBtn').onclick = () => { if (confirm('この端末の未公開の下書きをすべて捨てますか？')) { pending = {}; store.set('pending', pending); render(); } };
+$('#publishBtn').onclick = () => canPush() ? publish() : exportJson();
+$('#fab').onclick = () => openEdit(null);
+$('#q').oninput = render;
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
+$('#fCat').replaceChildren(...CATS.map(c => el('option', {value: c, textContent: c})));
+window.addEventListener('hashchange', intake);
+render(); load().then(intake);
+</script>
+</body>
+</html>
