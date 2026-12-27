@@ -11,13 +11,14 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
-:root{--bg:#14121f;--card:#1f1c2e;--line:#37324d;--text:#f3f1fa;--sub:#aaa4c2;--ink:#d7f531;--ink2:#8b6cff;--bad:#ff6b81}
+:root{--bg:#14121f;--card:#1f1c2e;--line:#37324d;--text:#f3f1fa;--sub:#aaa4c2;--ink:#d7f531;--ink2:#8b6cff;--bad:#ff6b81;--link:#d7f531;--warn:#ffc857;--toast:#000e;color-scheme:dark}
+:root[data-theme=light]{--bg:#f5f4fa;--card:#fff;--line:#d5d1e4;--text:#1d1a2b;--sub:#5f5977;--ink2:#6a47e8;--bad:#c4233f;--link:#3b45b8;--warn:#8a5a00;--toast:#fff;color-scheme:light}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.7 system-ui,"Hiragino Kaku Gothic ProN","Yu Gothic UI",sans-serif;padding-bottom:90px}
 header,main{max-width:1080px;margin:0 auto;padding:14px 16px}
 header{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
-h1{font-size:22px;margin:0}h1 span{color:var(--ink)}
-a{color:var(--ink);word-break:break-all}
+h1{font-size:22px;margin:0}h1 span{color:var(--link)}
+a{color:var(--link);word-break:break-all}
 button,input,select,textarea{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
 button{cursor:pointer}
 button.primary{background:var(--ink);border-color:var(--ink);color:#14121f;font-weight:700}
@@ -28,15 +29,15 @@ label{display:block;margin:12px 0 4px;color:var(--sub);font-size:14px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:10px 0}
 .chips button{white-space:nowrap;border-radius:99px;padding:4px 14px}
-.chips button[aria-pressed=true]{background:var(--ink2);border-color:var(--ink2)}
+.chips button[aria-pressed=true]{background:var(--ink2);border-color:var(--ink2);color:#fff}
 #list{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);max-width:900px;margin:10px auto 0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;cursor:pointer;overflow:hidden;text-align:left;display:block;width:100%}
 .card img{width:100%;height:auto;border-radius:8px;margin-bottom:4px}
 .card h2{font-size:17px;margin:6px 0}
 .meta{color:var(--sub);font-size:13px}
 .badge{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:0 7px;margin-right:5px;font-size:12px}
-.badge.warn{color:#ffc857;border-color:#ffc857}
-.badge.draft{background:var(--bad);border-color:var(--bad);color:#14121f}
+.badge.warn{color:var(--warn);border-color:var(--warn)}
+.badge.draft{background:var(--bad);border-color:var(--bad);color:var(--bg)}
 dialog{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:16px;width:min(720px,96vw);max-height:92dvh;padding:18px}
 dialog::backdrop{background:#000a}
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{background:var(--card);white-space:nowrap}td{min-width:7em}
@@ -52,7 +53,7 @@ iframe{border:0;width:100%;border-radius:8px}
 .sub-item{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;display:grid;gap:6px}
 #fabs{position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));display:flex;gap:10px}#fabs button{box-shadow:0 4px 18px #000a;border-radius:99px;padding:14px 20px}
 #notice{color:var(--sub);font-size:14px;margin:8px 0}
-#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#000e;border:1px solid var(--line);border-radius:10px;padding:10px 16px;width:max-content;max-width:90vw;margin:0}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--toast);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 16px;width:max-content;max-width:90vw;margin:0}
 details{margin:12px 0}summary{cursor:pointer;color:var(--sub)}
 .strip{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.strip button{position:relative;padding:0;overflow:hidden;background:#000}
 .strip img{width:100%;height:100%;object-fit:cover;margin:0;border-radius:0}.strip span{position:absolute;right:3px;bottom:3px;background:#000b;border-radius:6px;padding:0 5px;font-size:12px}
@@ -68,6 +69,9 @@ details{margin:12px 0}summary{cursor:pointer;color:var(--sub)}
 .strip button{width:160px;height:90px;border-radius:8px;border-color:var(--line)}
 .quote{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:8px 0}
 #stage iframe{width:min(550px,100%);height:100%;max-height:none}#stage iframe.yt-frame{width:100%;height:auto;aspect-ratio:16/9;max-height:100%}
+.yt span,.strip span{color:#fff}
+#zoom{color:#fff}#zoom .zbar button{background:#222;color:#fff;border-color:#555}
+.dtop{position:sticky;top:-18px;z-index:5;background:var(--bg);margin:-18px -18px 8px;padding:12px 18px;border-bottom:1px solid var(--line)}
 [hidden]{display:none!important}
 footer{text-align:center;color:var(--sub);font-size:12px;padding:30px 16px}
 </style>
@@ -75,7 +79,7 @@ footer{text-align:center;color:var(--sub);font-size:12px;padding:30px 16px}
 <body>
 <header>
   <h1>スプラ3 <span>攻略ノート</span></h1>
-  <div class="row"><button id="publishBtn" class="primary" hidden></button><button id="settingsBtn">⚙ 設定</button></div>
+  <div class="row"><button id="publishBtn" class="primary" hidden></button><button id="themeBtn" type="button"></button><button id="settingsBtn">⚙ 設定</button></div>
 </header>
 <main>
   <input id="q" type="search" placeholder="キーワード検索（ブキ名・ステージ名・タグ）" aria-label="検索">
@@ -83,14 +87,14 @@ footer{text-align:center;color:var(--sub);font-size:12px;padding:30px 16px}
   <div id="notice"></div>
   <div id="list"></div>
 </main>
-<footer>個人が運営する非公式の攻略まとめです。任天堂株式会社とは関係ありません。<br>記載内容はアップデートで変わることがあります。出典を確認してください。<br>表示の版: 11</footer>
+<footer>個人が運営する非公式の攻略まとめです。任天堂株式会社とは関係ありません。<br>記載内容はアップデートで変わることがあります。出典を確認してください。<br>表示の版: 13</footer>
 <div id="fabs"><button id="xFab" hidden>📋 Xを貼る</button><button id="fab" class="primary" hidden>＋ 追加</button></div>
 
 <dialog id="view"></dialog>
 
 <dialog id="edit">
   <form id="form">
-    <div class="row" style="justify-content:space-between"><strong id="editTitle">記事を追加</strong><button type="button" data-close>閉じる</button></div>
+    <div class="row dtop" style="justify-content:space-between"><strong id="editTitle">記事を追加</strong><button type="button" data-close>閉じる</button></div>
     <div id="xbox" class="sub-item" style="margin-top:12px">
       <label for="xUrl" style="margin:0">Xポストは、URLを貼るだけで追加できます</label>
       <div class="row" style="flex-wrap:nowrap"><input id="xUrl" inputmode="url" autocomplete="off" autocapitalize="off" placeholder="https://x.com/..."><button type="button" id="xPaste" style="white-space:nowrap">📋 貼り付け</button></div>
@@ -124,7 +128,7 @@ footer{text-align:center;color:var(--sub);font-size:12px;padding:30px 16px}
 </dialog>
 
 <dialog id="settings">
-  <div class="row" style="justify-content:space-between"><strong>設定</strong><button data-close>閉じる</button></div>
+  <div class="row dtop" style="justify-content:space-between"><strong>設定</strong><button data-close>閉じる</button></div>
   <label><input type="checkbox" id="sEdit"> 編集モード（この端末に追加・編集ボタンを出す）</label>
   <label for="sOwner">GitHubユーザー名</label><input id="sOwner" autocapitalize="off">
   <label for="sRepo">リポジトリ名</label><input id="sRepo" autocapitalize="off">
@@ -164,6 +168,15 @@ let cfg = Object.assign({...guessRepo(), branch: 'main', token: '', edit: false}
 let pending = store.get('pending', {});   // id -> 記事 または {deleted:true}
 let remote = [];
 let cat = 'すべて';
+let theme = store.get('theme', 'dark') === 'light' ? 'light' : 'dark';   // 端末ごとに保存
+function applyTheme() {
+  document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name=theme-color]').content = theme === 'light' ? '#f5f4fa' : '#14121f';
+  const b = document.querySelector('#themeBtn');
+  b.textContent = theme === 'light' ? '🌙' : '☀';
+  b.title = theme === 'light' ? 'ダーク表示に切り替える' : 'ライト表示に切り替える'; b.setAttribute('aria-label', b.title);
+}
+applyTheme();
 let draftImages = [], editingId = null, draftQuotes = [], draftX = {};
 
 /* ---------- 安全のための整形 ---------- */
@@ -330,7 +343,7 @@ function renderLink(u) {
     b.onclick = () => b.replaceWith(el('iframe', {src: `https://www.youtube-nocookie.com/embed/${k.id}?autoplay=1`, style: 'aspect-ratio:16/9', allow: 'autoplay; encrypted-media; picture-in-picture', allowFullscreen: true, referrerPolicy: 'strict-origin-when-cross-origin', title: 'YouTube'}));
     wrap.append(b);
   } else if (k.type === 'x') {
-    wrap.append(el('iframe', {src: `https://platform.twitter.com/embed/Tweet.html?id=${k.id}&theme=dark&dnt=true`, height: 600, loading: 'lazy', allow: 'autoplay; fullscreen; encrypted-media; picture-in-picture', allowFullscreen: true, title: 'Xのポスト'}));
+    wrap.append(el('iframe', {src: `https://platform.twitter.com/embed/Tweet.html?id=${k.id}&theme=${theme}&dnt=true`, height: 600, loading: 'lazy', allow: 'autoplay; fullscreen; encrypted-media; picture-in-picture', allowFullscreen: true, title: 'Xのポスト'}));
   }
   wrap.append(el('div', {}, '🔗 ', link(u)));
   return wrap;
@@ -344,7 +357,7 @@ const badges = p => [
 function openView(p) {
   const v = $('#view');
   const close = el('button', {textContent: '閉じる'}); close.onclick = () => v.close();
-  const tools = el('div', {className: 'row', style: 'justify-content:flex-end'});
+  const tools = el('div', {className: 'row dtop', style: 'justify-content:flex-end'});
   if (cfg.edit) {
     const ed = el('button', {textContent: '編集'}), del = el('button', {textContent: '削除', className: 'danger'});
     ed.onclick = () => { v.close(); openEdit(p); };
@@ -398,7 +411,7 @@ function showZoom() {
   const m = zoomList[zoomAt], stage = $('#stage');
   stage.classList.remove('actual');
   // 動画を直接再生できない場合は、X公式の埋め込みをこの画面に出して再生する
-  const embed = () => stage.replaceChildren(el('iframe', {src: `https://platform.twitter.com/embed/Tweet.html?id=${m.tweet}&theme=dark&dnt=true`, allow: 'autoplay; fullscreen; encrypted-media', allowFullscreen: true, title: 'Xのポスト'}));
+  const embed = () => stage.replaceChildren(el('iframe', {src: `https://platform.twitter.com/embed/Tweet.html?id=${m.tweet}&theme=${theme}&dnt=true`, allow: 'autoplay; fullscreen; encrypted-media', allowFullscreen: true, title: 'Xのポスト'}));
   if (m.type === 'yt') {
     stage.replaceChildren(el('iframe', {className: 'yt-frame', src: `https://www.youtube-nocookie.com/embed/${m.id}?autoplay=1`, allow: 'autoplay; encrypted-media; picture-in-picture', allowFullscreen: true, referrerPolicy: 'strict-origin-when-cross-origin', title: 'YouTube'}));
   } else if (m.type === 'video') {
@@ -456,7 +469,7 @@ function makeCard(p) {
 const cards = new Map();
 function renderList(posts, shown) {
   const list = $('#list'), visible = new Set(shown.map(p => p.id));
-  const keys = posts.map(p => JSON.stringify([p, !!pending[p.id], cfg.edit]));
+  const keys = posts.map(p => JSON.stringify([p, !!pending[p.id], cfg.edit, theme]));
   for (const [key, node] of cards) if (!keys.includes(key)) { node.remove(); cards.delete(key); }
   let next = list.firstChild;
   posts.forEach((p, i) => {
@@ -701,6 +714,7 @@ window.addEventListener('focus', () => refresh(2000));
 document.addEventListener('visibilitychange', () => refresh(2000));
 setInterval(() => refresh(canPush() ? 9000 : 59000), 5000);   // 編集する端末は約10秒ごと、閲覧のみは約1分ごと
 
+$('#themeBtn').onclick = () => { theme = theme === 'light' ? 'dark' : 'light'; store.set('theme', theme); applyTheme(); render(); };
 $('#settingsBtn').onclick = () => {
   $('#sEdit').checked = cfg.edit; $('#sOwner').value = cfg.owner; $('#sRepo').value = cfg.repo; $('#sBranch').value = cfg.branch; $('#sToken').value = cfg.token;
   $('#settings').showModal();
