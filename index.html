@@ -50,7 +50,7 @@ iframe{border:0;width:100%;border-radius:8px}
 .yt img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px}
 .yt span{position:absolute;inset:0;margin:auto;width:64px;height:44px;background:#000c;border-radius:12px;display:grid;place-items:center}
 .sub-item{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;display:grid;gap:6px}
-#fab{position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));box-shadow:0 4px 18px #000a;border-radius:99px;padding:14px 22px}
+#fabs{position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));display:flex;gap:10px}#fabs button{box-shadow:0 4px 18px #000a;border-radius:99px;padding:14px 20px}
 #notice{color:var(--sub);font-size:14px;margin:8px 0}
 #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#000e;border:1px solid var(--line);border-radius:10px;padding:10px 16px;width:max-content;max-width:90vw;margin:0}
 details{margin:12px 0}summary{cursor:pointer;color:var(--sub)}
@@ -64,24 +64,24 @@ footer{text-align:center;color:var(--sub);font-size:12px;padding:30px 16px}
   <div class="row"><button id="publishBtn" class="primary" hidden></button><button id="settingsBtn">⚙ 設定</button></div>
 </header>
 <main>
-  <div id="xbox" class="sub-item" hidden>
-    <label for="xUrl" style="margin:0">XポストのURLを貼ると追加します</label>
-    <div class="row" style="flex-wrap:nowrap"><input id="xUrl" inputmode="url" autocomplete="off" autocapitalize="off" placeholder="https://x.com/..."><button type="button" id="xPaste" class="primary" style="white-space:nowrap">📋 貼り付けて追加</button></div>
-    <div class="meta" id="xState"></div>
-  </div>
   <input id="q" type="search" placeholder="キーワード検索（ブキ名・ステージ名・タグ）" aria-label="検索">
   <div class="chips" id="cats"></div>
   <div id="notice"></div>
   <div id="list"></div>
 </main>
-<footer>個人が運営する非公式の攻略まとめです。任天堂株式会社とは関係ありません。<br>記載内容はアップデートで変わることがあります。出典を確認してください。<br>表示の版: 6</footer>
-<button id="fab" class="primary" hidden>＋ 追加</button>
+<footer>個人が運営する非公式の攻略まとめです。任天堂株式会社とは関係ありません。<br>記載内容はアップデートで変わることがあります。出典を確認してください。<br>表示の版: 7</footer>
+<div id="fabs"><button id="xFab" hidden>📋 Xを貼る</button><button id="fab" class="primary" hidden>＋ 追加</button></div>
 
 <dialog id="view"></dialog>
 
 <dialog id="edit">
   <form id="form">
     <div class="row" style="justify-content:space-between"><strong id="editTitle">記事を追加</strong><button type="button" data-close>閉じる</button></div>
+    <div id="xbox" class="sub-item" style="margin-top:12px">
+      <label for="xUrl" style="margin:0">Xポストは、URLを貼るだけで追加できます</label>
+      <div class="row" style="flex-wrap:nowrap"><input id="xUrl" inputmode="url" autocomplete="off" autocapitalize="off" placeholder="https://x.com/..."><button type="button" id="xPaste" style="white-space:nowrap">📋 貼り付け</button></div>
+      <div class="meta" id="xState"></div>
+    </div>
     <details id="aiBox">
       <summary>ChatGPTの回答・全文ファイルを取り込む</summary>
       <label for="mdFile">全文ファイル（.txt / .md）を選ぶと入力欄に反映します</label>
@@ -393,7 +393,7 @@ function render() {
   renderList(posts, shown);
   const n = Object.keys(ready()).length;
   $('#notice').textContent = shown.length ? '' : '該当する記事はまだありません。';
-  $('#fab').hidden = !cfg.edit; $('#xbox').hidden = !cfg.edit;
+  $('#fab').hidden = !cfg.edit; $('#xFab').hidden = !(cfg.edit && matchMedia('(pointer: coarse)').matches);
   const pb = $('#publishBtn'); pb.hidden = !(cfg.edit && n); pb.disabled = busy;
   pb.textContent = canPush() ? `下書き${n}件を公開` : `下書き${n}件（書き出し）`;
 }
@@ -423,6 +423,7 @@ function openEdit(p, isNew = false) {
   if (!p || (isNew && !p.title)) d.title = '';
   $('#form').reset(); $('#sources').replaceChildren();
   $('#editTitle').textContent = editingId ? '記事を編集' : '記事を追加';
+  $('#xbox').hidden = !!p; $('#xState').textContent = '';
   $('#fTitle').value = d.title; $('#fCat').value = d.category; $('#fAuthor').value = d.author;
   $('#fHold').checked = !!d.hold; $('#fTags').value = d.tags.join(' '); $('#fBody').value = d.body; $('#fLinks').value = d.links.join('\n');
   d.sources.forEach(sourceRow); draftImages = d.images.map(i => ({...i})); renderImages(); draftQuotes = d.quotes || [];
@@ -552,24 +553,30 @@ const findXUrl = text => (String(text).match(/https?:\/\/(?:www\.|mobile\.)?(?:x
 let xQueue = Promise.resolve();   // 続けて貼っても1件ずつ保存する
 function addXPost(text) {
   xQueue = xQueue.then(async () => {
-    const state = $('#xState'), url = findXUrl(text), id = url && xId(url);
+    const state = {set textContent(m) { $('#xState').textContent = m; toast(m, 6000); }}, url = findXUrl(text), id = url && xId(url);
     if (!id) { state.textContent = '⚠ XのポストのURLではありません。ポストの「共有」→「リンクをコピー」で取得してください'; return; }
     state.textContent = '⏳ 追加中…';
     await loaded;
     pending = store.get('pending', {});
-    if (allPosts().some(p => p.links.some(l => xId(l) === id && !p.quotes?.includes(l)))) { state.textContent = '✅ このポストは追加済みです'; $('#xUrl').value = ''; return; }
+    if (allPosts().some(p => p.links.some(l => xId(l) === id && !p.quotes?.includes(l)))) { state.textContent = '✅ このポストは追加済みです'; $('#xUrl').value = ''; $('#edit').close(); return; }
     const post = clean({id: 'x' + id, title: xTitle(url), category: 'その他', tags: ['Xポスト'], author: 'quote', links: [url], updatedAt: new Date().toISOString()});
-    pending[post.id] = post; store.set('pending', pending); cat = 'すべて'; $('#q').value = ''; $('#xUrl').value = ''; render();
+    pending[post.id] = post; store.set('pending', pending); cat = 'すべて'; $('#q').value = ''; $('#xUrl').value = ''; $('#edit').close(); render();
     if (canPush()) await publish();
     state.textContent = !canPush() ? '⚠ この端末に下書き保存しました。公開するには「⚙ 設定」でトークンを登録してください'
       : store.get('pending', {})[post.id] ? '⚠ 下書きに残っています。上の「下書きを公開」を押してください' : '✅ 追加して公開しました';
-  }).catch(e => { $('#xState').textContent = '⚠ 追加できませんでした：' + e.message; });
+  }).catch(e => { toast('⚠ 追加できませんでした：' + e.message, 6000); });
 }
-$('#xPaste').onclick = async () => {
-  if ($('#xUrl').value.trim()) return addXPost($('#xUrl').value);
+// クリップボードが読めない場合は、追加画面の入力欄に長押しで貼ってもらう
+async function pasteX() {
   try { addXPost(await navigator.clipboard.readText()); }
-  catch { $('#xState').textContent = '⚠ 自動で貼り付けできません。入力欄を長押しして「ペースト」してください'; $('#xUrl').focus(); }
-};
+  catch {
+    if (!$('#edit').open) openEdit(null);
+    $('#xState').textContent = 'この欄を長押しして「ペースト」してください';
+    $('#xUrl').focus();
+  }
+}
+$('#xPaste').onclick = () => $('#xUrl').value.trim() ? addXPost($('#xUrl').value) : pasteX();
+$('#xFab').onclick = pasteX;
 $('#xUrl').onpaste = () => setTimeout(() => addXPost($('#xUrl').value));
 $('#xUrl').onkeydown = e => { if (e.key === 'Enter') addXPost($('#xUrl').value); };
 window.addEventListener('message', e => {   // 埋め込みポストの高さを中身に合わせる
