@@ -120,6 +120,32 @@
       ],
       "images": [],
       "updatedAt": "2026-12-27T11:22:49.822Z"
+    },
+    {
+      "id": "x2137262212565889428",
+      "title": "@itvyhu：なんか……………",
+      "category": "その他",
+      "tags": [
+        "Xポスト"
+      ],
+      "author": "quote",
+      "body": "",
+      "sources": [],
+      "links": [
+        "https://x.com/itvyhu/status/2137262212565889428"
+      ],
+      "images": [],
+      "media": [
+        {
+          "type": "photo",
+          "url": "https://pbs.twimg.com/media/HakUp0NaAAAhnWe?format=png&name=large"
+        }
+      ],
+      "x": {
+        "text": "なんか……………😢😢😢",
+        "quote": ""
+      },
+      "updatedAt": "2026-12-27T22:32:40.835Z"
     }
   ]
 }
