@@ -79,7 +79,7 @@ footer{text-align:center;color:var(--sub);font-size:12px;padding:30px 16px}
   <div id="notice"></div>
   <div id="list"></div>
 </main>
-<footer>個人が運営する非公式の攻略まとめです。任天堂株式会社とは関係ありません。<br>記載内容はアップデートで変わることがあります。出典を確認してください。<br>表示の版: 8</footer>
+<footer>個人が運営する非公式の攻略まとめです。任天堂株式会社とは関係ありません。<br>記載内容はアップデートで変わることがあります。出典を確認してください。<br>表示の版: 9</footer>
 <div id="fabs"><button id="xFab" hidden>📋 Xを貼る</button><button id="fab" class="primary" hidden>＋ 追加</button></div>
 
 <dialog id="view"></dialog>
@@ -644,6 +644,23 @@ async function load() {
   }
   store.set('pending', pending); render();
 }
+// 開いたままでも、Xや別の端末で追加した記事を取り込む（再読み込み不要）
+let refreshing = false, lastRefresh = 0;
+async function refresh(minGap) {
+  if (refreshing || busy || document.hidden || Date.now() - lastRefresh < minGap) return;
+  refreshing = true; lastRefresh = Date.now();
+  try {
+    await loaded;
+    const before = remote, posts = (await fetchRemote()).posts;
+    // 取得中にこの画面で保存した場合は古い結果を使わない。変化がなければ描き直さない
+    if (remote === before && !busy && JSON.stringify(posts) !== JSON.stringify(remote)) { remote = posts; render(); }
+  } catch { /* 一時的な通信エラーは次の回で取り直す */ }
+  refreshing = false;
+}
+window.addEventListener('focus', () => refresh(2000));
+document.addEventListener('visibilitychange', () => refresh(2000));
+setInterval(() => refresh(canPush() ? 9000 : 59000), 5000);   // 編集する端末は約10秒ごと、閲覧のみは約1分ごと
+
 $('#settingsBtn').onclick = () => {
   $('#sEdit').checked = cfg.edit; $('#sOwner').value = cfg.owner; $('#sRepo').value = cfg.repo; $('#sBranch').value = cfg.branch; $('#sToken').value = cfg.token;
   $('#settings').showModal();
