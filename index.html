@@ -503,6 +503,7 @@ const xTitle = (u, text = '') => {
 };
 const xId = u => { const k = parseLink(u); return k.type === 'x' ? k.id : null; };
 // Tampermonkeyだけがこのイベントを送る（URLを踏ませるだけでは自動保存されない）
+document.documentElement.dataset.spla3Quick = '1';   // 保存を受け付けられる目印
 window.addEventListener('spla3-quick', async e => {
   const done = (status, message) => window.dispatchEvent(new CustomEvent('spla3-done', {detail: JSON.stringify({status, message})}));
   let data; try { data = JSON.parse(e.detail); } catch { return; }
