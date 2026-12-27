@@ -286,7 +286,7 @@ function renderBody(text) {
     const h = /^(#{1,6})\s+(.*)$/.exec(line);
     const img = /^!?\[((?:[^\[\]]|\[[^\]]*\])*)\]\((https?:\/\/[^\s)]+)\)$/.exec(line);
     if (h) box.append(el(h[1].length >= 3 ? 'h4' : 'h3', {}, ...inline(h[2].replace(/\*\*/g, ''))));
-    else if (img && safeUrl(img[2]) && isImageUrl(img[2])) box.append(remoteImage(safeUrl(img[2]), unescapeMd(img[1])));
+    else if (img && safeUrl(img[2]) && (line.startsWith('!') || isImageUrl(img[2]))) box.append(remoteImage(safeUrl(img[2]), unescapeMd(img[1])));
     else if (/^(-{3,}|\*{3,})$/.test(line)) box.append(el('hr'));
     else if (line) box.append(el('p', {}, ...inline(line)));
   }
@@ -443,7 +443,7 @@ function parseAI(text) {
   const found = new Map();
   for (const m of body.matchAll(/(?:\[((?:[^\[\]]|\[[^\]]*\])*)\]\()?(https?:\/\/[^\s<>"'）」、。|)\]]+)/g)) {
     const url = safeUrl(m[2]);
-    if (url && !isImageUrl(url) && !isRootOnly(url) && !found.has(url)) found.set(url, unescapeMd(m[1] || ''));
+    if (url && body[m.index - 1] !== '!' && !isImageUrl(url) && !isRootOnly(url) && !found.has(url)) found.set(url, unescapeMd(m[1] || ''));
   }
   return {title, body, sources: [...found].map(([url, title]) => ({url, title}))};
 }
@@ -482,7 +482,10 @@ function intake() {
   history.replaceState(null, '', location.pathname);
   cfg.edit = true; store.set('cfg', cfg);
   let post;
-  if (data.ai) post = aiToPost(str(data.ai));
+  if (data.ai) {
+    post = aiToPost(str(data.ai)); post.hold = true;
+    const from = safeUrl(data.from); if (from) post.links.push(from);
+  }
   else {
     const u = safeUrl(data.url), k = u ? parseLink(u).type : 'web';
     post = clean({title: str(data.title), body: str(data.text), author: 'quote',
