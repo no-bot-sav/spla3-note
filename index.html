@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' https: data: blob:; media-src https://video.twimg.com; connect-src 'self' https://api.github.com; frame-src https://platform.twitter.com https://www.youtube-nocookie.com; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' https: data: blob:; media-src https://video.twimg.com; connect-src 'self' https://api.github.com; frame-src https://note.com https://platform.twitter.com https://www.youtube-nocookie.com; object-src 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#14121f">
 <title>スプラ3 攻略ノート</title>
@@ -110,6 +110,7 @@ details{margin:12px 0}summary{cursor:pointer;color:var(--sub)}
 #stage iframe{width:min(550px,100%);height:100%;max-height:none}#stage iframe.yt-frame{width:100%;height:auto;aspect-ratio:16/9;max-height:100%}
 .tabrow{display:flex;gap:6px;margin-bottom:8px}.tabrow input{flex:1;min-width:0}.tabrow button,.tabrow .spacer{width:40px;flex:none;padding:0}
 .chips button.manage{border-style:dashed}
+.notethumb{display:block;max-width:480px;margin:8px 0}.notethumb img{display:block;margin:0}
 [hidden]{display:none!important}
 footer{text-align:center;color:var(--sub);font-size:11.5px;padding:36px 16px}
 </style>
@@ -127,8 +128,8 @@ footer{text-align:center;color:var(--sub);font-size:11.5px;padding:36px 16px}
   <div id="notice"></div>
   <div id="list"></div>
 </main>
-<footer>個人が運営する非公式の攻略まとめです。任天堂株式会社とは関係ありません。<br>記載内容はアップデートで変わることがあります。出典を確認してください。<br>表示の版: 15</footer>
-<div id="fabs"><button id="xFab" hidden>📋 Xを貼る</button><button id="fab" class="primary" hidden>＋ 追加</button></div>
+<footer>個人が運営する非公式の攻略まとめです。任天堂株式会社とは関係ありません。<br>記載内容はアップデートで変わることがあります。出典を確認してください。<br>表示の版: 16</footer>
+<div id="fabs"><button id="xFab" hidden>📋 URLを貼る</button><button id="fab" class="primary" hidden>＋ 追加</button></div>
 
 <dialog id="view"></dialog>
 
@@ -151,8 +152,8 @@ footer{text-align:center;color:var(--sub);font-size:11.5px;padding:36px 16px}
   <form id="form">
     <div class="row dtop" style="justify-content:space-between"><strong id="editTitle">記事を追加</strong><button type="button" data-close>閉じる</button></div>
     <div id="xbox" class="sub-item" style="margin-top:12px">
-      <label for="xUrl" style="margin:0">Xポストは、URLを貼るだけで追加できます</label>
-      <div class="row" style="flex-wrap:nowrap"><input id="xUrl" inputmode="url" autocomplete="off" autocapitalize="off" placeholder="https://x.com/..."><button type="button" id="xPaste" style="white-space:nowrap">📋 貼り付け</button></div>
+      <label for="xUrl" style="margin:0">Xポスト・noteは、URLを貼るだけで追加できます</label>
+      <div class="row" style="flex-wrap:nowrap"><input id="xUrl" inputmode="url" autocomplete="off" autocapitalize="off" placeholder="https://x.com/… または https://note.com/…"><button type="button" id="xPaste" style="white-space:nowrap">📋 貼り付け</button></div>
       <div class="meta" id="xState"></div>
     </div>
     <details id="aiBox">
@@ -274,6 +275,10 @@ let draftImages = [], editingId = null, draftQuotes = [], draftX = {};
 const safeUrl = u => { try { const x = new URL(String(u).trim()); return ['http:', 'https:'].includes(x.protocol) ? x.href : ''; } catch { return ''; } };
 const safeImg = p => typeof p !== 'string' ? '' : /^images\/[\w.-]+$/.test(p) || /^data:image\/(jpeg|png|webp|gif);base64,[\w+/=]+$/.test(p) ? p : safeUrl(p);
 const twimg = u => /^https:\/\/(pbs|video)\.twimg\.com\/[\w\-./?=&%]+$/.test(u || '');   // Xの画像・動画の置き場だけ許可
+const noteImage = u => /^https:\/\/[\w-]+\.st-note\.com\/[\w\-./?=&%]+$/.test(u || '');   // noteの画像置き場だけ許可
+const NOTE_RE = /https?:\/\/note\.com\/[\w-]+\/n\/(n[0-9a-z]+)/i;
+const noteId = u => (String(u).match(NOTE_RE) || [])[1] || '';
+const noteUrl = p => [...p.links, ...p.sources.map(s => s.url), p.body].map(v => (String(v).match(NOTE_RE) || [])[0]).find(Boolean) || '';
 const str = v => typeof v === 'string' ? v : '';
 const arr = v => Array.isArray(v) ? v : [];
 const clean = p => ({
@@ -284,6 +289,7 @@ const clean = p => ({
   ...(arr(p.quotes).length && {quotes: arr(p.quotes).map(safeUrl).filter(Boolean)}),
   images: arr(p.images).filter(i => i && safeImg(i.path)).map(i => ({path: i.path, credit: str(i.credit), sourceUrl: safeUrl(i.sourceUrl)})),
   ...(Array.isArray(p.media) && {media: p.media.filter(m => m && (twimg(m.url) || (m.type === 'video' && twimg(m.poster)))).map(m => ({type: m.type === 'video' ? 'video' : 'photo', url: twimg(m.url) ? m.url : '', ...(twimg(m.poster) && {poster: m.poster}), ...(m.q && {q: true})}))}),
+  ...(p.note && {note: {title: str(p.note.title), author: str(p.note.author), desc: str(p.note.desc), ...(noteImage(p.note.image) && {image: p.note.image})}}),
   ...(p.x && {x: {text: str(p.x.text), quote: str(p.x.quote), ...(p.x.v === 2 && {v: 2})}}),
   updatedAt: str(p.updatedAt), ...(p.hold && {hold: true})
 });
@@ -461,6 +467,7 @@ function openView(p) {
   tools.append(close);
   v.replaceChildren(tools, el('h2', {textContent: p.title}), el('div', {className: 'meta'}, ...badges(p), ' ' + p.tags.map(t => '#' + t).join(' ')),
     ...(xUrls(p).length && (p.x?.text || p.media?.length) ? xContent(p, xUrls(p)) : []),
+    ...(noteUrl(p) && !xUrls(p).length ? noteContent(p, noteUrl(p)).filter(n => n.tagName !== 'H2') : []),
     renderBody(p.body),
     ...p.images.map(i => el('figure', {}, el('img', {src: imgSrc(i.path), alt: i.credit || p.title}),
       el('figcaption', {}, i.credit ? '画像: ' + i.credit + ' ' : '', i.sourceUrl ? link(i.sourceUrl, '引用元') : null))),
@@ -541,13 +548,25 @@ function xContent(p, urls) {
     ...(rich ? [] : xEmbeds(p, urls))
   ].filter(Boolean);
 }
+function noteContent(p, url) {
+  const n = p.note, author = n?.author || new URL(url).pathname.split('/')[1];
+  return [
+    el('div', {className: 'xhead'}, el('strong', {textContent: author}), el('span', {className: 'meta', textContent: 'note'}), link(url, '🔗 元の記事を開く')),
+    p.title === 'noteの記事' || p.title === '(無題)' ? (n?.title ? el('h2', {textContent: n.title}) : null) : el('h2', {textContent: p.title}),
+    n?.image ? el('a', {href: url, target: '_blank', rel: 'noopener noreferrer', className: 'notethumb'}, el('img', {src: n.image, alt: '', loading: 'lazy'})) : null,
+    n?.desc ? el('div', {className: 'excerpt meta', textContent: n.desc.length > 120 ? n.desc.slice(0, 120) + '…' : n.desc}) : null,
+    // 記事の情報がまだ無いときは、note公式の埋め込みで表示する
+    n ? null : el('iframe', {src: `https://note.com/embed/notes/${noteId(url)}`, height: 400, loading: 'lazy', title: 'noteの記事'})
+  ].filter(Boolean);
+}
 function makeCard(p) {
   const x = xUrls(p);
   const memo = p.body.replace(/https?:\/\/\S+/g, '').replace(/^#+ |^- |\*\*/gm, '').trim();
   const isX = x.length && memo.length <= 300;   // 長い記事は本文中にXのURLがあっても通常の記事として扱う
+  const note = !isX && memo.length <= 300 ? noteUrl(p) : '';
   const card = el('article', {className: isX ? 'card xcard' : 'card', tabIndex: 0},
-    isX && autoTitle(p) ? null : el('h2', {textContent: p.title}),
-    ...(isX ? xContent(p, x) : []),
+    note || (isX && autoTitle(p)) ? null : el('h2', {textContent: p.title}),
+    ...(isX ? xContent(p, x) : note ? noteContent(p, note) : []),
     memo ? el('div', {className: 'excerpt', textContent: memo.length > 140 ? memo.slice(0, 140) + '…' : memo}) : null,
     mediaStrip(otherMedia(p)),
     el('div', {className: 'meta'}, ...badges(p), ' ' + p.tags.map(t => '#' + t).join(' ')));
@@ -619,7 +638,7 @@ function openEdit(p, isNew = false) {
   $('#xbox').hidden = !!p; $('#xState').textContent = '';
   $('#fTitle').value = d.title; $('#fCat').value = catKey(d.category); $('#fAuthor').value = d.author;
   $('#fHold').checked = !!d.hold; $('#fTags').value = d.tags.join(' '); $('#fBody').value = d.body; $('#fLinks').value = d.links.join('\n');
-  d.sources.forEach(sourceRow); draftImages = d.images.map(i => ({...i})); renderImages(); draftQuotes = d.quotes || []; draftX = {links: xUrls(d).map(xId).join(), x: d.x, media: d.media};
+  d.sources.forEach(sourceRow); draftImages = d.images.map(i => ({...i})); renderImages(); draftQuotes = d.quotes || []; draftX = {links: xUrls(d).map(xId).join(), x: d.x, media: d.media, note: d.note, noteId: noteId(noteUrl(d))};
   $('#edit').showModal(); $('#edit').scrollTop = 0;
 }
 $('#form').onsubmit = e => {
@@ -629,12 +648,13 @@ $('#form').onsubmit = e => {
   if (lines.some(l => !safeUrl(l)) || sources.some(s => !safeUrl(s.url))) return toast('URLは http:// か https:// で始めてください');
   const body = $('#fBody').value, xLink = lines.find(l => xId(l));
   if (!$('#fTitle').value.trim() && !body.trim() && !lines.length && !sources.length && !draftImages.length) return toast('内容を入力してください');
-  const autoTitle = xLink ? xTitle(xLink) : (body.trim().split('\n')[0] || sources[0]?.title || lines[0] || '画像メモ').replace(/^#+\s*/, '').slice(0, 60);
+  const autoTitle = xLink ? xTitle(xLink) : noteId(lines[0]) ? 'noteの記事' : (body.trim().split('\n')[0] || sources[0]?.title || lines[0] || '画像メモ').replace(/^#+\s*/, '').slice(0, 60);
   const post = clean({
     id: editingId || 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
     title: $('#fTitle').value.trim() || autoTitle, category: $('#fCat').value, author: $('#fAuthor').value,
     tags: $('#fTags').value.split(/[\s　,、#]+/).filter(Boolean), body,
     sources, links: lines, images: draftImages, quotes: draftQuotes.filter(q => lines.includes(q)),
+    ...(draftX.note && lines.some(l => noteId(l) === draftX.noteId) && {note: draftX.note}),
     ...(draftX.links && lines.map(xId).filter(Boolean).join() === draftX.links && {x: draftX.x, media: draftX.media}), hold: $('#fHold').checked, updatedAt: new Date().toISOString()
   });
   const next = {...pending, [post.id]: post};
@@ -730,7 +750,8 @@ function intake() {
     post = clean({title: str(data.title), body: str(data.text), author: 'quote',
       links: k === 'web' ? [] : [u], sources: u ? [{url: u, title: str(data.title)}] : []});
     if (!data.title) post.title = k === 'x' ? xTitle(u) : '';
-    if (k === 'x') { post.author = 'quote'; post.links = [u]; }
+    if (k === 'x' || noteId(u)) { post.author = 'quote'; post.links = [u]; }
+    if (noteId(u) && !data.title) post.title = 'noteの記事';
   }
   render(); document.querySelectorAll('dialog[open]').forEach(d => d.close()); openEdit(post, true);
 }
@@ -747,13 +768,14 @@ const findXUrl = text => (String(text).match(/https?:\/\/(?:www\.|mobile\.)?(?:x
 let xQueue = Promise.resolve();   // 続けて貼っても1件ずつ保存する
 function addXPost(text) {
   xQueue = xQueue.then(async () => {
-    const state = {set textContent(m) { $('#xState').textContent = m; toast(m, 6000); }}, url = findXUrl(text), id = url && xId(url);
-    if (!id) { state.textContent = '⚠ XのポストのURLではありません。ポストの「共有」→「リンクをコピー」で取得してください'; return; }
+    const state = {set textContent(m) { $('#xState').textContent = m; toast(m, 6000); }}, xurl = findXUrl(text), nurl = (String(text).match(NOTE_RE) || [])[0] || '';
+    const url = xurl || nurl, id = xurl ? xId(xurl) : noteId(nurl);
+    if (!id) { state.textContent = '⚠ XのポストかnoteのURLではありません。共有から「リンクをコピー」で取得してください'; return; }
     state.textContent = '⏳ 追加中…';
     await loaded;
     pending = store.get('pending', {});
-    if (allPosts().some(p => p.links.some(l => xId(l) === id && !p.quotes?.includes(l)))) { state.textContent = '✅ このポストは追加済みです'; $('#xUrl').value = ''; $('#edit').close(); return; }
-    const post = clean({id: 'x' + id, title: xTitle(url), category: 'その他', tags: ['Xポスト'], author: 'quote', links: [url], updatedAt: new Date().toISOString()});
+    if (allPosts().some(p => p.links.some(l => (xurl ? xId(l) : noteId(l)) === id && !p.quotes?.includes(l)))) { state.textContent = '✅ 追加済みです'; $('#xUrl').value = ''; $('#edit').close(); return; }
+    const post = clean({id: (xurl ? 'x' : 'n') + id, title: xurl ? xTitle(url) : 'noteの記事', category: 'その他', tags: [xurl ? 'Xポスト' : 'note'], author: 'quote', links: [url], updatedAt: new Date().toISOString()});
     pending[post.id] = post; store.set('pending', pending); cat = 'すべて'; $('#q').value = ''; $('#xUrl').value = ''; $('#edit').close(); render();
     if (canPush()) await publish();
     state.textContent = !canPush() ? '⚠ この端末に下書き保存しました。公開するには右上の設定ボタンでトークンを登録してください'
