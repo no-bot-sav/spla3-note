@@ -128,7 +128,7 @@ footer{text-align:center;color:var(--sub);font-size:11.5px;padding:36px 16px}
   <div id="notice"></div>
   <div id="list"></div>
 </main>
-<footer>個人が運営する非公式の攻略まとめです。任天堂株式会社とは関係ありません。<br>記載内容はアップデートで変わることがあります。出典を確認してください。<br>表示の版: 16</footer>
+<footer>個人が運営する非公式の攻略まとめです。任天堂株式会社とは関係ありません。<br>記載内容はアップデートで変わることがあります。出典を確認してください。<br>表示の版: 17</footer>
 <div id="fabs"><button id="xFab" hidden>📋 URLを貼る</button><button id="fab" class="primary" hidden>＋ 追加</button></div>
 
 <dialog id="view"></dialog>
@@ -740,6 +740,7 @@ function intake() {
   if (!data) return;
   history.replaceState(null, '', location.pathname);
   cfg.edit = true; store.set('cfg', cfg);
+  if (data.ai && data.note && noteId(data.from)) return importNote(data);
   let post;
   if (data.ai) {
     post = aiToPost(str(data.ai)); post.hold = true;
@@ -754,6 +755,18 @@ function intake() {
     if (noteId(u) && !data.title) post.title = 'noteの記事';
   }
   render(); document.querySelectorAll('dialog[open]').forEach(d => d.close()); openEdit(post, true);
+}
+
+// noteの本文取り込み。同じ記事が追加済みなら、そのカードに本文を入れる
+async function importNote(data) {
+  await loaded;
+  const id = noteId(data.from), url = safeUrl(data.from), article = aiToPost(str(data.ai));
+  const old = allPosts().find(p => p.links.some(l => noteId(l) === id));
+  const base = old || {title: article.title, category: 'その他', tags: ['note'], links: [url]};
+  const post = clean({...base, author: 'quote', body: article.body, note: data.note, hold: true,
+    sources: [{url, title: str(data.note.title)}, ...article.sources.filter(s => s.url !== url)]});
+  render(); document.querySelectorAll('dialog[open]').forEach(d => d.close()); openEdit(post, !old);
+  toast('本文を取り込みました。公開するのは自分の記事か、投稿者の許可がある場合にして、「まだ公開しない」を外して保存してください', 9000);
 }
 
 /* ---------- Xポストのワンクリック保存 ---------- */
