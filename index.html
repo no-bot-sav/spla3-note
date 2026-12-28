@@ -128,7 +128,7 @@ footer{text-align:center;color:var(--sub);font-size:11.5px;padding:36px 16px}
   <div id="notice"></div>
   <div id="list"></div>
 </main>
-<footer>個人が運営する非公式の攻略まとめです。任天堂株式会社とは関係ありません。<br>記載内容はアップデートで変わることがあります。出典を確認してください。<br>表示の版: 17</footer>
+<footer>個人が運営する非公式の攻略まとめです。任天堂株式会社とは関係ありません。<br>記載内容はアップデートで変わることがあります。出典を確認してください。<br>表示の版: 18</footer>
 <div id="fabs"><button id="xFab" hidden>📋 URLを貼る</button><button id="fab" class="primary" hidden>＋ 追加</button></div>
 
 <dialog id="view"></dialog>
@@ -740,7 +740,6 @@ function intake() {
   if (!data) return;
   history.replaceState(null, '', location.pathname);
   cfg.edit = true; store.set('cfg', cfg);
-  if (data.ai && data.note && noteId(data.from)) return importNote(data);
   let post;
   if (data.ai) {
     post = aiToPost(str(data.ai)); post.hold = true;
@@ -757,17 +756,33 @@ function intake() {
   render(); document.querySelectorAll('dialog[open]').forEach(d => d.close()); openEdit(post, true);
 }
 
-// noteの本文取り込み。同じ記事が追加済みなら、そのカードに本文を入れる
-async function importNote(data) {
-  await loaded;
-  const id = noteId(data.from), url = safeUrl(data.from), article = aiToPost(str(data.ai));
-  const old = allPosts().find(p => p.links.some(l => noteId(l) === id));
-  const base = old || {title: article.title, category: 'その他', tags: ['note'], links: [url]};
-  const post = clean({...base, author: 'quote', body: article.body, note: data.note, hold: true,
-    sources: [{url, title: str(data.note.title)}, ...article.sources.filter(s => s.url !== url)]});
-  render(); document.querySelectorAll('dialog[open]').forEach(d => d.close()); openEdit(post, !old);
-  toast('本文を取り込みました。公開するのは自分の記事か、投稿者の許可がある場合にして、「まだ公開しない」を外して保存してください', 9000);
+// Tampermonkeyから届いた本文（ChatGPT・note）を、画面を切り替えずに下書きへ入れる
+const receiving = new Set();
+async function receive(item) {
+  const data = item.data, done = () => document.dispatchEvent(new CustomEvent('spla3:inboxdone', {detail: item.id}));
+  if (receiving.has(item.id) || !data?.ai) return;
+  receiving.add(item.id);
+  try {
+    await loaded;
+    pending = store.get('pending', {});
+    const id = data.note ? noteId(data.from) : '', from = safeUrl(data.from), article = aiToPost(str(data.ai));
+    let post;
+    if (id) { // 同じnoteが追加済みなら、そのカードに本文を入れる（書き込み済みの本文は残す）
+      const old = allPosts().find(p => p.links.some(l => noteId(l) === id));
+      const base = old || {id: 'n' + id, title: article.title, category: 'その他', tags: ['note'], links: [from]};
+      const body = !old?.body ? article.body : old.body.includes(article.body) ? old.body : old.body + '\n\n---\n\n' + article.body;
+      const sources = [...base.sources || [], {url: from, title: str(data.note.title)}, ...article.sources];
+      post = clean({...base, author: 'quote', body, note: data.note,
+        sources: sources.filter((s, i) => sources.findIndex(o => o.url === s.url) === i)});
+    } else post = clean({...article, id: 'p' + item.id, links: from ? [from] : []});
+    Object.assign(post, {hold: true, updatedAt: new Date().toISOString()});
+    const next = {...pending, [post.id]: post};
+    if (!store.set('pending', next)) return toast('端末の保存容量を超えたため、取り込めませんでした', 7000);
+    pending = next; cfg.edit = true; store.set('cfg', cfg); render(); done();
+    toast('「' + post.title.slice(0, 30) + '」を下書きに取り込みました。公開するには、内容と許可を確認して「編集」から「まだ公開しない」を外してください', 9000);
+  } finally { receiving.delete(item.id); }
 }
+document.addEventListener('spla3:inbox', e => { try { receive(JSON.parse(e.detail)); } catch { /* 形式が違うものは無視 */ } });
 
 /* ---------- Xポストのワンクリック保存 ---------- */
 const xTitle = (u, text = '') => {
