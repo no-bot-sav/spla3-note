@@ -128,7 +128,7 @@ footer{text-align:center;color:var(--sub);font-size:11.5px;padding:36px 16px}
   <div id="notice"></div>
   <div id="list"></div>
 </main>
-<footer>個人が運営する非公式の攻略まとめです。任天堂株式会社とは関係ありません。<br>記載内容はアップデートで変わることがあります。出典を確認してください。<br>表示の版: 18</footer>
+<footer>個人が運営する非公式の攻略まとめです。任天堂株式会社とは関係ありません。<br>記載内容はアップデートで変わることがあります。出典を確認してください。<br>表示の版: 19</footer>
 <div id="fabs"><button id="xFab" hidden>📋 URLを貼る</button><button id="fab" class="primary" hidden>＋ 追加</button></div>
 
 <dialog id="view"></dialog>
@@ -278,7 +278,9 @@ const twimg = u => /^https:\/\/(pbs|video)\.twimg\.com\/[\w\-./?=&%]+$/.test(u |
 const noteImage = u => /^https:\/\/[\w-]+\.st-note\.com\/[\w\-./?=&%]+$/.test(u || '');   // noteの画像置き場だけ許可
 const NOTE_RE = /https?:\/\/note\.com\/[\w-]+\/n\/(n[0-9a-z]+)/i;
 const noteId = u => (String(u).match(NOTE_RE) || [])[1] || '';
-const noteUrl = p => [...p.links, ...p.sources.map(s => s.url), p.body].map(v => (String(v).match(NOTE_RE) || [])[0]).find(Boolean) || '';
+// まとめ記事（ChatGPTや長い本文）が参考に挙げたURLは、その記事の本体とは扱わない
+const refsOnly = p => p.author === 'chatgpt' || str(p.body).replace(/https?:\/\/\S+/g, '').length > 300;
+const noteUrl = p => (refsOnly(p) ? p.links : [...p.links, ...p.sources.map(s => s.url), p.body]).map(v => (String(v).match(NOTE_RE) || [])[0]).find(Boolean) || '';
 const str = v => typeof v === 'string' ? v : '';
 const arr = v => Array.isArray(v) ? v : [];
 const clean = p => ({
@@ -480,7 +482,7 @@ function openView(p) {
 // XポストのURLがリンク・出典・本文のどこにあっても、一覧にポスト本体を表示する
 function xUrls(p) {
   const found = new Map();
-  for (const u of [...p.links, ...p.sources.map(s => s.url), ...(p.body.match(/https?:\/\/[^\s<>"'）」、。|)\]]+/g) || [])]) {
+  for (const u of refsOnly(p) ? p.links : [...p.links, ...p.sources.map(s => s.url), ...(p.body.match(/https?:\/\/[^\s<>"'）」、。|)\]]+/g) || [])]) {
     const url = safeUrl(u), id = url && xId(url);
     if (id && !found.has(id)) found.set(id, url);
   }
